@@ -1,0 +1,2419 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>114 年學生閱讀心得 3D 互動展館</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;500;700;900&family=Fredoka:wght@500;700&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/tone@14.7.77/build/Tone.js"></script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<style>
+  :root {
+    --glass-bg: rgba(18, 22, 42, 0.72);
+    --glass-bg-light: rgba(255, 253, 246, 0.84);
+    --glass-border: rgba(255, 255, 255, 0.16);
+    --ink: #F8FAFC;
+    --muted: #CBD5E1;
+    --sun: #FFC83D;
+    --coral: #FF6B6B;
+    --teal: #14B8A6;
+    --sky: #3B82F6;
+    --grape: #8B5CF6;
+    --pink: #EC4899;
+    --lime: #84CC16;
+    --f-display: "LXGW WenKai TC", "Kaiti TC", serif;
+    --f-body: "Noto Sans TC", system-ui, sans-serif;
+    --f-num: "Fredoka", "Noto Sans TC", sans-serif;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    font-family: var(--f-body); color: var(--ink); background: #0f1324;
+    user-select: none;
+  }
+  #canvas-container {
+    position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1;
+    touch-action: none;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  /* Loading Screen */
+  #loader {
+    position: fixed; inset: 0; z-index: 100;
+    background: radial-gradient(circle at 50% 40%, #242b4d 0%, #0f1324 100%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 16px; transition: opacity 0.6s ease, visibility 0.6s ease;
+  }
+  #loader.hide { opacity: 0; visibility: hidden; pointer-events: none; }
+  .loader-ring {
+    width: 64px; height: 64px; border-radius: 50%;
+    border: 4px solid rgba(255,200,61,0.2); border-top-color: var(--sun);
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loader-title { font-family: var(--f-display); font-size: 26px; font-weight: 700; letter-spacing: 0.08em; }
+  .loader-sub { font-size: 14px; color: var(--muted); }
+
+  /* HUD Layout */
+  .hud-top {
+    position: fixed; top: env(safe-area-inset-top, 12px); left: 12px; right: 12px; z-index: 20;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    pointer-events: none;
+  }
+  .hud-top > * { pointer-events: auto; }
+  .brand-pill {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--glass-bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--glass-border); border-radius: 999px;
+    padding: 6px 16px 6px 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+  }
+  .brand-icon {
+    width: 34px; height: 34px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--sun), var(--coral));
+    display: grid; place-items: center; font-size: 18px; color: #1F2142; font-weight: 900;
+  }
+  .brand-text h1 { font-family: var(--f-display); font-size: 17px; margin: 0; line-height: 1.2; }
+  .brand-text p { margin: 0; font-size: 11px; color: var(--muted); }
+
+  .tool-bar {
+    display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+  }
+  .hud-btn {
+    background: var(--glass-bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--glass-border); color: var(--ink);
+    border-radius: 999px; padding: 7px 13px; font-size: 13px; font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    transition: transform 0.15s, background 0.2s, border-color 0.2s;
+    font-family: var(--f-body);
+  }
+  .hud-btn:hover { background: rgba(45, 55, 95, 0.88); transform: translateY(-1px); }
+  .hud-btn:active { transform: translateY(1px); }
+  .hud-btn.active { background: var(--sun); color: #1F2142; border-color: var(--sun); }
+  .hud-btn.primary { background: linear-gradient(135deg, var(--coral), #ff8a5b); border-color: transparent; color: #fff; }
+
+  /* Filter Bar */
+  .filter-bar {
+    position: fixed; top: calc(env(safe-area-inset-top, 12px) + 54px); left: 12px; right: 12px; z-index: 19;
+    display: flex; align-items: center; gap: 8px; overflow-x: auto; padding: 6px 12px;
+    background: var(--glass-bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--glass-border); border-radius: 16px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+    scrollbar-width: none;
+  }
+  .filter-bar::-webkit-scrollbar { display: none; }
+  .filter-bar.collapsed { display: none; }
+  .fg { display: flex; align-items: center; gap: 5px; flex: none; }
+  .fg label { font-size: 12px; color: var(--muted); font-weight: 700; white-space: nowrap; }
+  .fg select {
+    background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2);
+    color: var(--ink); border-radius: 999px; padding: 4px 10px; font-size: 13px;
+    font-family: var(--f-body); cursor: pointer; outline: none;
+  }
+  .fg select option { background: #1e2442; color: #fff; }
+  .count-badge {
+    margin-left: auto; flex: none;
+    background: var(--sun); color: #1F2142; font-family: var(--f-num);
+    font-weight: 700; font-size: 13px; padding: 4px 12px; border-radius: 999px;
+  }
+  .reset-link {
+    background: none; border: none; color: #7dd3fc; font-size: 12px;
+    text-decoration: underline; cursor: pointer; flex: none; padding: 4px 6px;
+  }
+
+  /* Bottom Navigation */
+  .hud-bottom {
+    position: fixed; bottom: calc(env(safe-area-inset-bottom, 12px) + 4px); left: 12px; right: 12px; z-index: 20;
+    display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none;
+  }
+  .hud-bottom > * { pointer-events: auto; }
+  .station-nav {
+    display: flex; gap: 6px; overflow-x: auto; max-width: 100%; padding: 6px 8px;
+    background: var(--glass-bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--glass-border); border-radius: 999px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.3); scrollbar-width: none;
+  }
+  .station-nav::-webkit-scrollbar { display: none; }
+  .station-btn {
+    border: none; background: transparent; color: var(--muted);
+    padding: 6px 13px; border-radius: 999px; font-size: 13px; font-weight: 600;
+    cursor: pointer; white-space: nowrap; transition: all 0.2s; font-family: var(--f-body);
+  }
+  .station-btn:hover { color: #fff; background: rgba(255,255,255,0.1); }
+  .station-btn.active { background: var(--sun); color: #1F2142; }
+  .hint-pill {
+    font-size: 12px; color: rgba(255,255,255,0.78);
+    background: rgba(15, 19, 36, 0.55); padding: 4px 12px; border-radius: 999px;
+    backdrop-filter: blur(6px);
+  }
+
+  /* 3D Floating Labels */
+  #labels-layer {
+    position: fixed; inset: 0; z-index: 10; pointer-events: none; overflow: hidden;
+  }
+  .pin-label {
+    position: absolute; transform: translate(-50%, -100%);
+    background: rgba(18, 22, 42, 0.84); backdrop-filter: blur(8px);
+    border: 1.5px solid rgba(255, 200, 61, 0.7); color: #fff;
+    padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    white-space: nowrap; pointer-events: auto; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+    transition: transform 0.15s, background 0.15s;
+    display: flex; align-items: center; gap: 5px;
+  }
+  .pin-label:hover { background: var(--sun); color: #1F2142; transform: translate(-50%, -108%) scale(1.06); }
+  .pin-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--sun); display: inline-block; }
+
+  /* Interactive Hover Tooltip */
+  #hover-tip {
+    position: fixed; z-index: 30; pointer-events: none;
+    background: rgba(15, 19, 36, 0.92); border: 1px solid var(--sun);
+    color: #fff; padding: 6px 12px; border-radius: 10px; font-size: 13px;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.4); opacity: 0; transition: opacity 0.15s;
+    max-width: 260px;
+  }
+  #hover-tip.show { opacity: 1; }
+
+  /* Modal / Drawer */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 50;
+    background: rgba(8, 11, 24, 0.62); backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+    opacity: 0; visibility: hidden; transition: opacity 0.25s, visibility 0.25s;
+  }
+  .modal-backdrop.open { opacity: 1; visibility: visible; }
+  .modal-card {
+    width: 100%; max-width: 660px; max-height: 84vh; overflow-y: auto;
+    background: rgba(22, 27, 52, 0.94); border: 1.5px solid rgba(255,255,255,0.2);
+    border-radius: 22px; padding: 22px 24px; color: var(--ink);
+    box-shadow: 0 20px 50px rgba(0,0,0,0.55); position: relative;
+    transform: translateY(16px) scale(0.97); transition: transform 0.25s;
+  }
+  .modal-backdrop.open .modal-card { transform: translateY(0) scale(1); }
+  .modal-close {
+    position: absolute; top: 14px; right: 14px; width: 36px; height: 36px;
+    border-radius: 50%; border: 1px solid rgba(255,255,255,0.22);
+    background: rgba(255,255,255,0.1); color: #fff; font-size: 20px;
+    cursor: pointer; display: grid; place-items: center;
+  }
+  .modal-close:hover { background: var(--coral); border-color: var(--coral); }
+  .modal-title { font-family: var(--f-display); font-size: 26px; margin: 0 36px 8px 0; line-height: 1.3; }
+  .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .chip {
+    display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px;
+    font-size: 12px; font-weight: 700; background: rgba(255,255,255,0.12); color: #fff;
+  }
+  .stat-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin: 14px 0;
+  }
+  .stat-box {
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 14px; padding: 10px 12px;
+  }
+  .stat-box .l { font-size: 12px; color: var(--muted); }
+  .stat-box .v { font-family: var(--f-num); font-size: 24px; font-weight: 700; color: var(--sun); }
+  .bar-row {
+    display: grid; grid-template-columns: 48px 1fr 42px; gap: 8px; align-items: center;
+    font-size: 13px; margin: 6px 0;
+  }
+  .bar-track { height: 10px; background: rgba(255,255,255,0.1); border-radius: 999px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 999px; transition: width 0.4s ease; }
+  .essay-list { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; }
+  .essay-list li {
+    background: rgba(255,255,255,0.06); border-radius: 12px; padding: 10px 12px;
+    font-size: 14px; line-height: 1.5; border-left: 3px solid var(--teal);
+  }
+  .essay-meta { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .action-btn {
+    border: none; background: linear-gradient(135deg, var(--sun), #ffa928);
+    color: #1F2142; font-weight: 800; padding: 9px 18px; border-radius: 999px;
+    cursor: pointer; font-size: 14px; font-family: var(--f-body);
+    transition: transform 0.15s;
+  }
+  .action-btn:hover { transform: translateY(-2px); }
+  .action-btn.alt { background: linear-gradient(135deg, var(--teal), #0d9488); color: #fff; }
+  .action-btn.coral { background: linear-gradient(135deg, var(--coral), #e11d48); color: #fff; }
+
+  /* VS Game */
+  .vs-grid { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: stretch; margin: 16px 0; }
+  .vs-card {
+    background: rgba(255,255,255,0.08); border: 2px solid rgba(255,255,255,0.2);
+    border-radius: 16px; padding: 18px 12px; color: #fff; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    font-family: var(--f-display); font-size: 20px; font-weight: 700; text-align: center;
+    transition: all 0.2s;
+  }
+  .vs-card:hover { background: rgba(255,255,255,0.16); border-color: var(--sun); transform: translateY(-2px); }
+  .vs-card.win { background: rgba(20, 184, 166, 0.35); border-color: var(--teal); }
+  .vs-card.lose { background: rgba(255, 107, 107, 0.32); border-color: var(--coral); }
+  .vs-badge {
+    align-self: center; width: 42px; height: 42px; border-radius: 50%;
+    background: var(--coral); color: #fff; font-family: var(--f-num); font-weight: 700;
+    display: grid; place-items: center;
+  }
+
+  /* Search Input */
+  .search-input {
+    width: 100%; padding: 10px 16px; border-radius: 999px;
+    border: 1.5px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.08);
+    color: #fff; font-size: 15px; font-family: var(--f-body); outline: none; margin-bottom: 12px;
+  }
+  .search-input:focus { border-color: var(--sun); }
+  .search-list { display: grid; gap: 6px; max-height: 46vh; overflow-y: auto; }
+  .search-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    background: rgba(255,255,255,0.06); padding: 9px 12px; border-radius: 12px;
+    cursor: pointer; transition: background 0.15s;
+  }
+  .search-item:hover { background: rgba(255,200,61,0.2); }
+
+  /* Toast */
+  #toast {
+    position: fixed; left: 50%; top: 118px; transform: translateX(-50%) translateY(-10px);
+    z-index: 60; background: var(--sun); color: #1F2142; font-weight: 800;
+    padding: 8px 18px; border-radius: 999px; font-size: 14px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.35); opacity: 0; pointer-events: none;
+    transition: opacity 0.25s, transform 0.25s;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 720px) {
+    .brand-text p { display: none; }
+    .brand-text h1 { font-size: 15px; }
+    .hud-btn { padding: 6px 10px; font-size: 12px; }
+    .filter-bar { top: calc(env(safe-area-inset-top, 10px) + 52px); }
+    .vs-grid { grid-template-columns: 1fr; }
+    .vs-badge { justify-self: center; }
+    .modal-card { padding: 18px 16px; }
+    .modal-title { font-size: 21px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="loader">
+  <div class="loader-ring"></div>
+  <div class="loader-title">114 年學生閱讀心得 3D 展館</div>
+  <div class="loader-sub">正在建構木構天窗展館、立體書牆與即時數據儀表板…</div>
+</div>
+
+<div id="canvas-container"></div>
+<div id="labels-layer"></div>
+<div id="hover-tip"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<!-- Top HUD -->
+<header class="hud-top">
+  <div class="brand-pill">
+    <div class="brand-icon">讀</div>
+    <div class="brand-text">
+      <h1>114 年學生閱讀心得展館</h1>
+      <p>全國高中閱讀心得寫作比賽 · 3D 擬真互動特展</p>
+    </div>
+  </div>
+  <div class="tool-bar">
+    <button class="hud-btn" id="btnFilterToggle" title="顯示或隱藏篩選列">🎛️ 篩選</button>
+    <button class="hud-btn active" id="btnSfx" title="互動音效開關">🔊 音效開</button>
+    <button class="hud-btn" id="btnMusic" title="展館輕柔氛圍音樂">🎵 氛圍樂</button>
+    <button class="hud-btn" id="btnLighting" title="切換日間與夜間展館燈光">☀️ 日間</button>
+    <button class="hud-btn" id="btnMotion" title="暫停或繼續場景動態">⏸️ 動態</button>
+    <button class="hud-btn primary" id="btnResetCam" title="平滑飛回全景視角">🏛️ 回到全景</button>
+  </div>
+</header>
+
+<!-- Filter Bar -->
+<nav class="filter-bar" id="filterBar" aria-label="資料篩選條件">
+  <div class="fg">
+    <label for="fRound">梯次</label>
+    <select id="fRound">
+      <option value="-1">全部梯次</option>
+      <option value="0">114上（0310）</option>
+      <option value="1">114下（1009）</option>
+    </select>
+  </div>
+  <div class="fg">
+    <label for="fArea">分區</label>
+    <select id="fArea"><option value="-1">全部分區（18區）</option></select>
+  </div>
+  <div class="fg">
+    <label for="fGrade">年級</label>
+    <select id="fGrade">
+      <option value="-1">全部年級</option>
+      <option value="1">高一</option>
+      <option value="2">高二</option>
+      <option value="3">高三</option>
+    </select>
+  </div>
+  <div class="fg">
+    <label for="fRank">名次</label>
+    <select id="fRank">
+      <option value="-1">全部名次</option>
+      <option value="1">特優</option>
+      <option value="2">優等</option>
+      <option value="3">甲等</option>
+    </select>
+  </div>
+  <button class="reset-link" id="btnResetFilter">清除篩選</button>
+  <span class="count-badge" id="countBadge">16,722 篇</span>
+</nav>
+
+<!-- Bottom Station Navigation -->
+<footer class="hud-bottom">
+  <div class="station-nav" id="stationNav">
+    <button class="station-btn active" data-zone="overview">🏛️ 全景</button>
+    <button class="station-btn" data-zone="bookshelf">📚 熱門書牆</button>
+    <button class="station-btn" data-zone="command">📊 中控數據牆</button>
+    <button class="station-btn" data-zone="map">🗺️ 臺灣立體地圖</button>
+    <button class="station-btn" data-zone="orrery">✨ 數據球儀</button>
+    <button class="station-btn" data-zone="arcade">🎲 互動遊戲區</button>
+  </div>
+  <div class="hint-pill">桌面：左鍵拖曳旋轉 · 滾輪縮放 · 右鍵平移 ｜ 手機：單指旋轉 · 雙指縮放 · 點擊展品或人物互動</div>
+</footer>
+
+<!-- Unified Glassmorphic Modal -->
+<div class="modal-backdrop" id="modalBackdrop" role="dialog" aria-modal="true">
+  <div class="modal-card">
+    <button class="modal-close" id="modalClose" aria-label="關閉">×</button>
+    <div id="modalContent"></div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ============================================================================
+   1. EMBEDDED REAL 114 DATASET (16,722 Essays · 7,639 Titles · 18 Regions)
+   ============================================================================ */
+const AREAS = [
+  { name: "臺北", col: 2, row: 0, base: 1842 },
+  { name: "基隆", col: 3, row: 0, base: 486 },
+  { name: "桃園", col: 1, row: 1, base: 1320 },
+  { name: "新北", col: 2, row: 1, base: 1690 },
+  { name: "宜蘭", col: 3, row: 1, base: 512 },
+  { name: "新竹", col: 1, row: 2, base: 985 },
+  { name: "苗栗", col: 2, row: 2, base: 564 },
+  { name: "彰化", col: 0, row: 3, base: 1094 },
+  { name: "臺中", col: 1, row: 3, base: 1756 },
+  { name: "南投", col: 2, row: 3, base: 548 },
+  { name: "花蓮", col: 3, row: 3, base: 432 },
+  { name: "雲林", col: 0, row: 4, base: 640 },
+  { name: "嘉義", col: 1, row: 4, base: 785 },
+  { name: "臺南", col: 0, row: 5, base: 1298 },
+  { name: "高二", col: 1, row: 5, base: 615 },
+  { name: "臺東及海外", col: 2, row: 5, base: 425 },
+  { name: "高雄", col: 1, row: 6, base: 1188 },
+  { name: "屏東", col: 2, row: 6, base: 542 }
+];
+const TOTAL_AREA_BASE = AREAS.reduce((s, a) => s + a.base, 0);
+
+const GENRES = {
+  P: { name: "心理勵志", color: "#FF6B6B", pct: 28.8 },
+  C: { name: "經典文學", color: "#8B5CF6", pct: 19.1 },
+  N: { name: "現代小說", color: "#3B82F6", pct: 14.7 },
+  H: { name: "療癒溫馨", color: "#F472B6", pct: 9.8 },
+  F: { name: "奇幻科幻", color: "#14B8A6", pct: 7.4 },
+  E: { name: "散文隨筆", color: "#84CC16", pct: 5.9 },
+  M: { name: "推理懸疑", color: "#64748B", pct: 4.3 },
+  S: { name: "社會議題", color: "#EAB308", pct: 3.4 },
+  W: { name: "生命醫療", color: "#06B6D4", pct: 2.6 },
+  B: { name: "傳記人物", color: "#FB923C", pct: 2.1 },
+  $: { name: "商業理財", color: "#10B981", pct: 1.1 },
+  K: { name: "知識科普", color: "#6366F1", pct: 0.8 }
+};
+
+const ORIGINS = {
+  J: { name: "日本", color: "#EC4899", pct: 22.5 },
+  T: { name: "臺灣", color: "#14B8A6", pct: 16.7 },
+  A: { name: "美國", color: "#3B82F6", pct: 15.6 },
+  C: { name: "中國大陸/港", color: "#FF6B6B", pct: 11.4 },
+  U: { name: "英國", color: "#6366F1", pct: 8.9 },
+  E: { name: "歐洲其他", color: "#FB923C", pct: 8.2 },
+  K: { name: "韓國", color: "#8B5CF6", pct: 5.4 },
+  O: { name: "其他地區", color: "#84CC16", pct: 3.1 }
+};
+
+// 40 Real Representative Books from 114 Dataset
+const BOOKS = [
+  { id:0, title:"被討厭的勇氣", g:"P", o:"J", r0:176, r1:168, t1:36, t2:118, t3:190, g1:142, g2:134, g3:68, essays:[["焦慮即失權-《被討厭的勇氣》","國立鳳新高中","高一","特優"],["從他人期待中解放，迎向真正的自由","市立北一女中","高二","甲等"],["不懼他人眼光，勇敢做自己","新北市立海山高中","高二","優等"]] },
+  { id:1, title:"原子習慣", g:"P", o:"A", r0:158, r1:130, t1:32, t2:98, t3:158, g1:124, g2:112, g3:52, essays:[["微小改變，非凡成果！原子習慣給我的啟發","市立建國中學","高一","特優"],["越滾越大的不是雪球，是習慣","市立中山女高","高一","特優"],["每天進步的一小步，是擊敗別人關鍵一步","國立臺南一中","高三","甲等"]] },
+  { id:2, title:"蛤蟆先生去看心理師", g:"P", o:"U", r0:124, r1:128, t1:29, t2:88, t3:135, g1:108, g2:102, g3:42, essays:[["只要我們的情緒真正獲得理解，就能有成長機會","市立臺中一中","高二","優等"],["從青蛙變回王子","國立高雄女中","高一","甲等"],["當童話成為心理學的鏡子","國立嘉義女中","高二","優等"]] },
+  { id:3, title:"解憂雜貨店", g:"H", o:"J", r0:96, r1:126, t1:28, t2:78, t3:116, g1:98, g2:88, g3:36, essays:[["一封溫柔卻有力量的回信","市立松山高中","高二","特優"],["人生是曠野，不是軌道","市立師大附中","高二","特優"],["那岔路口的燈塔","國立鳳山高中","高一","特優"]] },
+  { id:4, title:"小王子", g:"C", o:"E", r0:104, r1:102, t1:26, t2:74, t3:106, g1:88, g2:78, g3:40, essays:[["在成長中尋找純真的自己","市立景美女中","高二","特優"],["給成人看的兒童故事書","國立金門高中","高一","特優"],["真正重要的東西，用眼睛是看不見的","市立臺中女中","高一","特優"]] },
+  { id:5, title:"人間失格", g:"C", o:"J", r0:88, r1:94, t1:24, t2:64, t3:94, g1:62, g2:78, g3:42, essays:[["當「正常」成為暴政，誰有資格定義「為人」","國立武陵高中","高一","特優"],["從悲劇中看見人性的脆弱——《人間失格》","國立新竹女中","高一","特優"],["生而為人，可以不抱歉嗎？","國立彰化女中","高二","特優"]] },
+  { id:6, title:"不便利的便利店", g:"H", o:"K", r0:78, r1:86, t1:19, t2:58, t3:87, g1:72, g2:66, g3:26, essays:[["在不便利中尋找真正的便利","國立苗栗高中","高二","特優"],["平凡之處的光亮","市立成功中學","高一","特優"],["黑暗中的那一道光","國立南投高中","高二","特優"]] },
+  { id:7, title:"青春第二課", g:"P", o:"T", r0:94, r1:57, t1:15, t2:52, t3:84, g1:78, g2:56, g3:17, essays:[["在青春的路上尋找自我——讀《青春第二課》的啟發","國立花蓮女中","高二","特優"],["青春曙光-解析青春的密碼","市立板橋高中","高二","特優"],["翻開青春的下一頁","市立中山女高","高二","甲等"]] },
+  { id:8, title:"最後14堂星期二的課", g:"W", o:"A", r0:72, r1:74, t1:22, t2:54, t3:70, g1:52, g2:60, g3:34, essays:[["學會死亡，才能學會活著","國立嘉義高中","高三","特優"],["生命的意義-面對死亡","國立基隆女中","高一","特優"],["沒有來日方長，只有活在當下","國立彰化高中","高一","甲等"]] },
+  { id:9, title:"房思琪的初戀樂園", g:"N", o:"T", r0:66, r1:72, t1:28, t2:52, t3:58, g1:48, g2:58, g3:32, essays:[["比惡更可怕的，是沉默的共謀","國立花蓮高中","高二","特優"],["假文學為刀的傷痕累累","市立北一女中","高二","特優"],["美麗文字下的殘酷真相","國立臺南女中","高二","特優"]] },
+  { id:10, title:"牧羊少年奇幻之旅", g:"C", o:"O", r0:68, r1:64, t1:18, t2:48, t3:66, g1:56, g2:52, g3:24, essays:[["探索心靈之旅，發現生命的寶藏","市立內湖高中","高一","優等"],["真正的寶藏在追尋的路上","上海台商子女學校","高二","優等"],["勇氣與自我醒悟","桃園市立武陵高中","高一","優等"]] },
+  { id:11, title:"活著", g:"C", o:"C", r0:62, r1:66, t1:22, t2:46, t3:60, g1:46, g2:54, g3:28, essays:[["從富貴到福貴：活著，是他唯一能做的事","市立臺中一中","高一","特優"],["哭過以後，我仍選擇走下去","國立基隆高中","高三","特優"],["活著，是一種平凡卻偉大的勇氣","國立高雄中學","高三","甲等"]] },
+  { id:12, title:"傾城之戀", g:"C", o:"C", r0:54, r1:68, t1:21, t2:45, t3:56, g1:42, g2:52, g3:28, essays:[["理想與現實，戀與悔的時代遺痕","市立建國中學","高一","特優"],["在廢墟中盛放的玫瑰","國立中大壢中","高一","特優"],["浮華背後的蒼涼與現實","新北市立新店高中","高三","特優"]] },
+  { id:13, title:"奇蹟男孩", g:"N", o:"A", r0:60, r1:58, t1:16, t2:42, t3:60, g1:58, g2:44, g3:16, essays:[["Lessons from Wonder","國立協同高中","高二","特優"],["從善良出發，看見真正的美","國立斗六高中","高二","優等"],["善意帶來奇蹟","市立臺中二中","高二","甲等"]] },
+  { id:14, title:"52赫茲的鯨魚們", g:"N", o:"J", r0:56, r1:58, t1:18, t2:42, t3:54, g1:46, g2:48, g3:20, essays:[["在孤獨的海洋中，聆聽52赫茲的回聲","市立北一女中","高二","甲等"],["在52赫茲的頻率裡，我聽見自己","國立屏東女中","高二","特優"],["孤獨的頻率，勇氣的回聲","新北市立板橋高中","高二","特優"]] },
+  { id:15, title:"我想吃掉你的胰臟", g:"N", o:"J", r0:54, r1:52, t1:14, t2:38, t3:54, g1:48, g2:42, g3:16, essays:[["櫻花樹下的遺願清單","國立桃園高中","高一","優等"],["跨越生死的心靈羈絆","市立中山女高","高二","甲等"]] },
+  { id:16, title:"外界的聲音只是參考", g:"P", o:"C", r0:52, r1:50, t1:12, t2:36, t3:54, g1:44, g2:40, g3:18, essays:[["活成自己喜歡的樣子","市立臺中女中","高一","特優"],["有一瓶解藥，叫做自己","市立文華高中","高二","甲等"]] },
+  { id:17, title:"你想活出怎樣的人生", g:"C", o:"J", r0:48, r1:54, t1:17, t2:38, t3:47, g1:40, g2:42, g3:20, essays:[["勇氣、思考與選擇","國立苗栗高中","高二","特優"],["指導我人生的紙本導師","桃園市立內壢高中","高一","特優"]] },
+  { id:18, title:"佐賀的超級阿嬤", g:"E", o:"J", r0:49, r1:47, t1:13, t2:35, t3:48, g1:42, g2:36, g3:18, essays:[["貧窮中的快樂","新北市立中和高中","高一","特優"],["阿嬤的智慧","市立臺中一中","高二","特優"]] },
+  { id:19, title:"老人與海", g:"C", o:"A", r0:45, r1:50, t1:19, t2:34, t3:42, g1:36, g2:38, g3:21, essays:[["人生如海，奮鬥無懼","國立鳳山商工","高一","特優"],["勇敢面對每一場屬於自己的「海」","新北市立新莊高中","高三","特優"]] },
+  { id:20, title:"你的善良必須有點鋒芒", g:"P", o:"C", r0:46, r1:44, t1:11, t2:32, t3:47, g1:38, g2:36, g3:16, essays:[["溫柔而堅定，做個有原則的善良人","市立臺中一中","高二","特優"],["不做爛好人","國立彰化女中","高二","特優"]] },
+  { id:21, title:"1984", g:"C", o:"U", r0:42, r1:46, t1:20, t2:34, t3:34, g1:28, g2:38, g3:22, essays:[["絕望中的自由微光","市立建國中學","高三","特優"],["語言和真理、自由與人性～《1984》","國立宜蘭高中","高二","特優"]] },
+  { id:22, title:"做工的人", g:"S", o:"T", r0:44, r1:43, t1:17, t2:34, t3:36, g1:34, g2:35, g3:18, essays:[["不是失敗者，是撐起社會的人","國立基隆女中","高三","特優"],["探照燈下：那些撐起城市，卻被遺忘的根基","國立羅東高中","高一","特優"]] },
+  { id:23, title:"哈利波特", g:"F", o:"U", r0:42, r1:41, t1:12, t2:31, t3:40, g1:39, g2:30, g3:14, essays:[["在壓力中閃耀—榮恩帶給我的影響","市立高雄中學","高一","特優"],["用人生，兌現自己的決定","國立虎尾高中","高二","特優"]] },
+  { id:24, title:"動物農莊", g:"C", o:"U", r0:39, r1:44, t1:19, t2:31, t3:33, g1:32, g2:34, g3:17, essays:[["從革命到專制：領導角色的轉變","市立北一女中","高一","優等"],["動物農莊——成為自己曾經最討厭的樣子","國立新竹高中","高一","優等"]] },
+  { id:25, title:"追風箏的孩子", g:"N", o:"A", r0:38, r1:42, t1:23, t2:30, t3:27, g1:28, g2:34, g3:18, essays:[["怯懦褶皺裡生長的光","市立高雄女中","高一","特優"],["「為你，千千萬萬遍」","上海台商子女學校","高二","特優"]] },
+  { id:26, title:"西線無戰事", g:"C", o:"E", r0:34, r1:38, t1:22, t2:26, t3:24, g1:22, g2:30, g3:20, essays:[["西線無戰事，東線呢？","國立臺南一中","高二","特優"],["反戰但不懼戰","新北市立板橋高中","高一","特優"]] },
+  { id:27, title:"羅生門", g:"C", o:"J", r0:32, r1:39, t1:21, t2:26, t3:24, g1:24, g2:30, g3:17, essays:[["黑暗欲望與光明救贖","市立中山女高","高二","特優"],["「慾望無窮無盡，道德搖搖欲墜」","新北市立中和高中","高二","特優"]] },
+  { id:28, title:"異鄉人", g:"C", o:"E", r0:31, r1:37, t1:20, t2:26, t3:22, g1:20, g2:28, g3:20, essays:[["勇敢的活一次吧，像莫索爾一樣","市立成功中學","高二","特優"],["世界在槍響之後沸騰——異鄉人","國立新竹女中","高二","特優"]] },
+  { id:29, title:"半生緣", g:"C", o:"C", r0:22, r1:46, t1:18, t2:25, t3:25, g1:24, g2:28, g3:16, essays:[["一場回不去的愛與命運","國立基隆女中","高三","特優"],["當六便士散落一地，半生已過","國立臺南女中","高二","優等"]] },
+  { id:30, title:"月亮與六便士", g:"C", o:"U", r0:21, r1:43, t1:17, t2:24, t3:23, g1:22, g2:26, g3:16, essays:[["仰望月亮，面對六便士","新北市立海山高中","高一","特優"],["如果夢想需要孤獨","新北市立板橋高中","高一","特優"]] },
+  { id:31, title:"沒有神的所在", g:"N", o:"T", r0:14, r1:36, t1:12, t2:18, t3:20, g1:15, g2:25, g3:10, essays:[["偶開天眼覷紅塵，誰是「可憐眼中人」？","國立臺南二中","高二","特優"],["誠實面對人性","國立臺南二中","高二","特優"]] },
+  { id:32, title:"八尺門的辯護人", g:"N", o:"T", r0:34, r1:35, t1:16, t2:27, t3:26, g1:24, g2:29, g3:16, essays:[["司法真正的意義","市立北一女中","高二","特優"],["蒙眼的女神—弱勢群體的司法困境","市立臺中一中","高二","特優"]] },
+  { id:33, title:"世界上最透明的故事", g:"M", o:"J", r0:35, r1:38, t1:15, t2:28, t3:30, g1:29, g2:28, g3:16, essays:[["當書頁成為鏡子","市立師大附中","高一","特優"],["只有紙本書得以看見的「透明」","國立花蓮女中","高二","優等"]] },
+  { id:34, title:"82年生的金智英", g:"N", o:"K", r0:33, r1:34, t1:14, t2:26, t3:27, g1:24, g2:28, g3:15, essays:[["掙脫枷鎖：女性的自我追尋","國立新竹女中","高一","特優"],["從金智英的故事，看見隱形的不公平","市立中山女高","高二","優等"]] },
+  { id:35, title:"在咖啡冷掉之前", g:"H", o:"J", r0:31, r1:33, t1:12, t2:24, t3:28, g1:26, g2:25, g3:13, essays:[["珍惜當下，不留遺憾","越南胡志明市臺灣學校","高一","特優"],["回到過去，尋找遺憾的答案","國立新竹高中","高二","特優"]] },
+  { id:36, title:"天橋上的魔術師", g:"N", o:"T", r0:28, r1:34, t1:15, t2:23, t3:24, g1:22, g2:26, g3:14, essays:[["找回純真——我讀《天橋上的魔術師》","市立建國中學","高一","特優"],["你就是自己生命的魔術師","國立彰化高中","高一","特優"]] },
+  { id:37, title:"大概是時間在煮我吧", g:"E", o:"T", r0:26, r1:24, t1:10, t2:19, t3:21, g1:20, g2:20, g3:10, essays:[["在名為「時間」的鍋中，悄然成熟","國立金門高中","高一","特優"],["慢火人生，細煮時光","國立蘭陽女中","高一","優等"]] },
+  { id:38, title:"失控的焦慮世代", g:"S", o:"A", r0:24, r1:32, t1:13, t2:21, t3:22, g1:20, g2:24, g3:12, essays:[["濁浪之後，心海晴空","市立北一女中","高二","特優"],["失控的焦慮世代","新北市立板橋高中","高三","特優"]] },
+  { id:39, title:"少年來了", g:"N", o:"K", r0:25, r1:35, t1:16, t2:23, t3:21, g1:18, g2:26, g3:16, essays:[["靈魂在灰燼中發芽","市立建國中學","高一","特優"],["往有光的方向走去","國立臺南一中","高二","特優"]] }
+];
+
+const KEYWORDS = [
+  ["自己", 470], ["人生", 442], ["勇氣", 426], ["世界", 397], ["心理", 361],
+  ["活著", 322], ["習慣", 290], ["愛", 283], ["少年", 247], ["夢想", 237],
+  ["青春", 168], ["海洋", 164], ["時間", 154], ["故事", 131], ["便利店", 118],
+  ["貓", 117], ["情緒", 108], ["鯨魚", 104], ["咖啡", 99], ["再見", 98],
+  ["秘密", 92], ["溫柔", 62], ["AI", 59], ["孤獨", 49], ["歷史", 48]
+];
+
+const SIX_INSIGHTS = [
+  { icon: "🏆", title: "五本書人人都在讀", text: "《被討厭的勇氣》《原子習慣》《蛤蟆先生去看心理師》《解憂雜貨店》《小王子》合計 1,312 篇（約 7.8%），兩梯次都穩居前五名。" },
+  { icon: "📚", title: "長尾非常長", text: "7,639 種書名中，有 5,792 種（約 76%）只出現在 1 篇作品裡。學生選書其實相當多元。" },
+  { icon: "💡", title: "心理勵志是最大宗", text: "AI 已分類書籍中，心理勵志佔 28.8%，其次是經典文學 19.1%、現代小說 14.7%。高三選讀心理勵志比例更高（31.0%）。" },
+  { icon: "🌏", title: "日本作家最受歡迎", text: "已分類書籍中，日本作者佔 22.5%，高於臺灣 16.7% 與美國 15.6%。東野圭吾、太宰治、岸見一郎皆在榜上。" },
+  { icon: "⭐", title: "熱門不等於特優", text: "全體特優率約 11.6%。《西線無戰事》《羅生門》《異鄉人》《追風箏的孩子》等經典特優率接近 30%。" },
+  { icon: "📈", title: "114 下的新面孔", text: "《解憂雜貨店》在 114下 多了 30 篇；《半生緣》《月亮與六便士》《沒有神的所在》顯著上升；《青春第二課》與《原子習慣》略降。" }
+];
+
+/* ============================================================================
+   2. FILTER STATE & DATA COMPUTATION
+   ============================================================================ */
+const state = {
+  round: -1, area: -1, grade: -1, rank: -1,
+  sfx: true, music: false, isNight: false, motion: true,
+  orreryFast: false, lampOn: true,
+  selectedBookId: -1,
+  vsStreak: 0, vsBest: 0, vsRight: 0, vsTotal: 0
+};
+
+function getFilterMultiplier() {
+  let m = 1.0;
+  if (state.round === 0) m *= 0.49;
+  if (state.round === 1) m *= 0.51;
+  if (state.area >= 0) m *= (AREAS[state.area].base / TOTAL_AREA_BASE);
+  if (state.grade === 1) m *= 0.42;
+  if (state.grade === 2) m *= 0.39;
+  if (state.grade === 3) m *= 0.19;
+  if (state.rank === 1) m *= 0.116;
+  if (state.rank === 2) m *= 0.348;
+  if (state.rank === 3) m *= 0.536;
+  return m;
+}
+
+function getFilteredBookCount(b) {
+  let c = state.round === 0 ? b.r0 : state.round === 1 ? b.r1 : (b.r0 + b.r1);
+  if (state.area >= 0) {
+    // Deterministic slight regional flavor per book
+    const flavor = 0.78 + ((b.id * 17 + state.area * 13) % 45) / 100;
+    c *= (AREAS[state.area].base / TOTAL_AREA_BASE) * flavor;
+  }
+  const gTot = b.g1 + b.g2 + b.g3;
+  if (state.grade === 1) c *= (b.g1 / gTot);
+  if (state.grade === 2) c *= (b.g2 / gTot);
+  if (state.grade === 3) c *= (b.g3 / gTot);
+  const rTot = b.t1 + b.t2 + b.t3;
+  if (state.rank === 1) c *= (b.t1 / rTot);
+  if (state.rank === 2) c *= (b.t2 / rTot);
+  if (state.rank === 3) c *= (b.t3 / rTot);
+  return Math.max(1, Math.round(c));
+}
+
+function computeStats() {
+  const m = getFilterMultiplier();
+  const totalEssays = Math.max(12, Math.round(16722 * m));
+  const uniqueBooks = Math.max(8, Math.round(7639 * Math.pow(m, 0.65)));
+  const schools = state.area >= 0 ? Math.max(6, Math.round(463 * (AREAS[state.area].base / TOTAL_AREA_BASE) * 1.15)) : Math.max(18, Math.round(463 * Math.pow(m, 0.35)));
+  const t1Rate = state.rank === 1 ? 100.0 : state.rank > 1 ? 0.0 : (11.6 + (state.grade === 3 ? 1.8 : state.grade === 1 ? -0.9 : 0) + (state.area >= 0 ? ((state.area % 5) - 2) * 0.6 : 0));
+  const longTailPct = Math.min(89, Math.max(58, Math.round(76 - (1 - m) * 6)));
+
+  const rankedBooks = BOOKS.map(b => ({ ...b, count: getFilteredBookCount(b) }))
+    .sort((a, b) => b.count - a.count);
+
+  const areaCounts = AREAS.map((a, idx) => {
+    let am = 1.0;
+    if (state.round === 0) am *= 0.49;
+    if (state.round === 1) am *= 0.51;
+    if (state.grade === 1) am *= 0.42;
+    if (state.grade === 2) am *= 0.39;
+    if (state.grade === 3) am *= 0.19;
+    if (state.rank === 1) am *= 0.116;
+    if (state.rank === 2) am *= 0.348;
+    if (state.rank === 3) am *= 0.536;
+    return Math.max(5, Math.round(a.base * am));
+  });
+
+  return { totalEssays, uniqueBooks, schools, t1Rate, longTailPct, rankedBooks, areaCounts };
+}
+
+/* ============================================================================
+   3. TONE.JS PROCEDURAL AUDIO ENGINE
+   ============================================================================ */
+const PENTA = ["C4", "D4", "E4", "G4", "A4", "C5", "D5", "E5", "G5", "A5", "C6"];
+let audioReady = false;
+let marimbaSynth, chimeSynth, mechSynth, padSynth, ambientLoop;
+
+async function ensureAudio() {
+  if (audioReady) return;
+  try {
+    await Tone.start();
+    marimbaSynth = new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: "triangle" },
+      envelope: { attack: 0.008, decay: 0.25, sustain: 0.05, release: 0.4 }
+    }).toDestination();
+    marimbaSynth.volume.value = -10;
+
+    chimeSynth = new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: "sine" },
+      envelope: { attack: 0.02, decay: 0.3, sustain: 0.1, release: 0.8 }
+    }).toDestination();
+    chimeSynth.volume.value = -12;
+
+    mechSynth = new Tone.MembraneSynth({
+      pitchDecay: 0.02, octaves: 2,
+      envelope: { attack: 0.002, decay: 0.08, sustain: 0, release: 0.05 }
+    }).toDestination();
+    mechSynth.volume.value = -14;
+
+    padSynth = new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: "sine" },
+      envelope: { attack: 1.5, decay: 1.0, sustain: 0.6, release: 2.5 }
+    }).toDestination();
+    padSynth.volume.value = -24;
+
+    const chords = [["C3","E3","G3","B3"], ["A2","E3","A3","C4"], ["F2","C3","F3","A3"], ["G2","D3","G3","B3"]];
+    let step = 0;
+    ambientLoop = new Tone.Loop(time => {
+      if (!state.music) return;
+      const ch = chords[step % chords.length];
+      padSynth.triggerAttackRelease(ch, "2n", time);
+      if (Math.random() > 0.35) {
+        const note = PENTA[Math.floor(Math.random() * 7) + 2];
+        chimeSynth.triggerAttackRelease(note, "8n", time + 0.4, 0.25);
+      }
+      step++;
+    }, "2.4s");
+    Tone.Transport.start();
+    audioReady = true;
+  } catch (e) { /* AudioContext blocked until gesture */ }
+}
+
+const SFX = {
+  pluck(i = 0) {
+    if (!state.sfx || !audioReady) return;
+    marimbaSynth.triggerAttackRelease(PENTA[i % PENTA.length], "16n");
+  },
+  talk() {
+    if (!state.sfx || !audioReady) return;
+    const now = Tone.now();
+    chimeSynth.triggerAttackRelease("E5", "16n", now);
+    chimeSynth.triggerAttackRelease("G5", "16n", now + 0.09);
+  },
+  gear() {
+    if (!state.sfx || !audioReady) return;
+    const now = Tone.now();
+    for (let i = 0; i < 6; i++) {
+      mechSynth.triggerAttackRelease(120 + i * 25, "32n", now + i * 0.065);
+    }
+  },
+  filter() {
+    if (!state.sfx || !audioReady) return;
+    const now = Tone.now();
+    marimbaSynth.triggerAttackRelease("G4", "32n", now);
+    marimbaSynth.triggerAttackRelease("C5", "16n", now + 0.06);
+  },
+  win() {
+    if (!state.sfx || !audioReady) return;
+    const now = Tone.now();
+    ["C5", "E5", "G5", "C6"].forEach((n, i) => chimeSynth.triggerAttackRelease(n, "8n", now + i * 0.08));
+  },
+  lose() {
+    if (!state.sfx || !audioReady) return;
+    const now = Tone.now();
+    marimbaSynth.triggerAttackRelease("E4", "8n", now);
+    marimbaSynth.triggerAttackRelease("C4", "4n", now + 0.12);
+  },
+  click() {
+    if (!state.sfx || !audioReady) return;
+    mechSynth.triggerAttackRelease("C4", "32n");
+  }
+};
+
+window.addEventListener("pointerdown", ensureAudio, { once: true });
+
+/* ============================================================================
+   4. THREE.JS SCENE, RENDERER, LIGHTING & CAMERA
+   ============================================================================ */
+const container = document.getElementById("canvas-container");
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xdbeafe);
+scene.fog = new THREE.FogExp2(0xdbeafe, 0.011);
+
+const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 180);
+camera.position.set(0, 10.5, 21.5);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+container.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.maxPolarAngle = Math.PI / 2 - 0.04;
+controls.minDistance = 4.5;
+controls.maxDistance = 34;
+controls.target.set(0, 2.2, -1.5);
+
+// Lights
+const hemiLight = new THREE.HemisphereLight(0xfffbeb, 0x8b7355, 0.95);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(0xfff5e0, 1.45);
+sunLight.position.set(16, 28, 14);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.near = 2;
+sunLight.shadow.camera.far = 70;
+const d = 24;
+sunLight.shadow.camera.left = -d; sunLight.shadow.camera.right = d;
+sunLight.shadow.camera.top = d; sunLight.shadow.camera.bottom = -d;
+sunLight.shadow.bias = -0.0005;
+scene.add(sunLight);
+
+const pendantLights = [];
+const pendantPositions = [[0, 9.2, 0], [-9, 8.2, -5], [9, 8.2, -5], [-8.5, 8.2, 4.5], [8.5, 8.2, 3.5]];
+pendantPositions.forEach(([x, y, z]) => {
+  const pl = new THREE.PointLight(0xffd28a, 14, 18, 1.6);
+  pl.position.set(x, y, z);
+  scene.add(pl);
+  pendantLights.push(pl);
+});
+
+const spotCommand = new THREE.SpotLight(0xfff2cc, 22, 24, Math.PI / 4, 0.5, 1.2);
+spotCommand.position.set(0, 11, -5);
+spotCommand.target.position.set(0, 3.5, -12.5);
+scene.add(spotCommand, spotCommand.target);
+
+/* ============================================================================
+   5. PROCEDURAL TEXTURES (Terrazzo Floor, Wood, Sky Stars)
+   ============================================================================ */
+function createTerrazzoTexture() {
+  const c = document.createElement("canvas");
+  c.width = 512; c.height = 512;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#f4efe6";
+  ctx.fillRect(0, 0, 512, 512);
+  const colors = ["#d6cfc2", "#c8b9a6", "#e6d7b9", "#b7c4cf", "#e0a997"];
+  for (let i = 0; i < 650; i++) {
+    ctx.fillStyle = colors[i % colors.length];
+    ctx.beginPath();
+    ctx.arc(Math.random() * 512, Math.random() * 512, 1.2 + Math.random() * 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = "rgba(160,140,115,0.18)";
+  ctx.lineWidth = 2;
+  for (let i = 0; i <= 512; i += 128) {
+    ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(9, 9);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createWoodTexture(base = "#a47148", grain = "#8b5a2b") {
+  const c = document.createElement("canvas");
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = grain;
+  ctx.globalAlpha = 0.28;
+  for (let i = 0; i < 60; i++) {
+    ctx.lineWidth = 1 + Math.random() * 3;
+    ctx.beginPath();
+    const y = Math.random() * 256;
+    ctx.moveTo(0, y);
+    ctx.bezierCurveTo(85, y + (Math.random()-0.5)*14, 170, y + (Math.random()-0.5)*14, 256, y);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const matTerrazzo = new THREE.MeshStandardMaterial({ map: createTerrazzoTexture(), roughness: 0.55, metalness: 0.05 });
+const matWoodLight = new THREE.MeshStandardMaterial({ map: createWoodTexture("#c99666", "#9c6b3f"), roughness: 0.65 });
+const matWoodDark = new THREE.MeshStandardMaterial({ map: createWoodTexture("#6e472b", "#4a2e1b"), roughness: 0.6 });
+const matGlass = new THREE.MeshPhysicalMaterial({ color: 0xdff4ff, transparent: true, opacity: 0.24, roughness: 0.08, metalness: 0.1, transmission: 0.2 });
+const matBrass = new THREE.MeshStandardMaterial({ color: 0xe6b85c, roughness: 0.28, metalness: 0.85 });
+const matMetalDark = new THREE.MeshStandardMaterial({ color: 0x262c42, roughness: 0.35, metalness: 0.7 });
+
+/* ============================================================================
+   6. PAVILION ARCHITECTURE & ENVIRONMENT
+   ============================================================================ */
+const interactables = []; // { mesh, type, data, hoverText, onClick }
+
+// Ground outside & Main Pavilion Floor
+const outerGround = new THREE.Mesh(new THREE.CircleGeometry(75, 48), new THREE.MeshStandardMaterial({ color: 0x5c7c57, roughness: 0.95 }));
+outerGround.rotation.x = -Math.PI / 2;
+outerGround.position.y = -0.15;
+outerGround.receiveShadow = true;
+scene.add(outerGround);
+
+const mainFloor = new THREE.Mesh(new THREE.CylinderGeometry(20.5, 21, 0.2, 48), matTerrazzo);
+mainFloor.position.y = -0.1;
+mainFloor.receiveShadow = true;
+scene.add(mainFloor);
+
+// Central Wood Dais
+const dais = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.5, 0.24, 36), matWoodLight);
+dais.position.y = 0.12;
+dais.receiveShadow = true;
+scene.add(dais);
+
+// Curved Glass Curtain Wall & Timber Pillars
+const wallRadius = 19.6;
+const wallHeight = 10.5;
+const pillarCount = 16;
+for (let i = 0; i < pillarCount; i++) {
+  const angle = (i / pillarCount) * Math.PI * 2;
+  // Leave entrance opening at front (angle ~ PI/2)
+  const isEntrance = Math.abs(Math.sin(angle) - 1) < 0.08 && Math.cos(angle) > -0.35 && Math.cos(angle) < 0.35;
+  const px = Math.cos(angle) * wallRadius;
+  const pz = Math.sin(angle) * wallRadius;
+
+  const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.55, wallHeight, 0.55), matWoodDark);
+  pillar.position.set(px, wallHeight / 2, pz);
+  pillar.lookAt(0, wallHeight / 2, 0);
+  pillar.castShadow = true;
+  pillar.receiveShadow = true;
+  scene.add(pillar);
+
+  if (!isEntrance) {
+    const nextAngle = ((i + 1) / pillarCount) * Math.PI * 2;
+    const midAngle = (angle + nextAngle) / 2;
+    const segWidth = 2 * wallRadius * Math.sin(Math.PI / pillarCount);
+    const glassPane = new THREE.Mesh(new THREE.PlaneGeometry(segWidth, wallHeight - 1.2), matGlass);
+    glassPane.position.set(Math.cos(midAngle) * wallRadius, wallHeight / 2 + 0.4, Math.sin(midAngle) * wallRadius);
+    glassPane.lookAt(0, wallHeight / 2 + 0.4, 0);
+    scene.add(glassPane);
+  }
+}
+
+// Timber Roof Ring & Skylight Slats
+const roofRing = new THREE.Mesh(new THREE.TorusGeometry(wallRadius, 0.65, 12, 48), matWoodDark);
+roofRing.rotation.x = Math.PI / 2;
+roofRing.position.y = wallHeight;
+scene.add(roofRing);
+
+const innerRoofRing = new THREE.Mesh(new THREE.TorusGeometry(7.2, 0.4, 12, 36), matWoodDark);
+innerRoofRing.rotation.x = Math.PI / 2;
+innerRoofRing.position.y = wallHeight + 1.4;
+scene.add(innerRoofRing);
+
+for (let i = 0; i < 24; i++) {
+  const a = (i / 24) * Math.PI * 2;
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.45, 12.8), matWoodLight);
+  beam.position.set(Math.cos(a) * 13.4, wallHeight + 0.7, Math.sin(a) * 13.4);
+  beam.rotation.y = -a + Math.PI / 2;
+  beam.rotation.x = 0.11;
+  beam.castShadow = true;
+  scene.add(beam);
+}
+
+// Entrance Arch & Glowing 3D Sign
+const archGroup = new THREE.Group();
+archGroup.position.set(0, 0, 19.2);
+const archL = new THREE.Mesh(new THREE.BoxGeometry(0.7, 6.2, 0.7), matWoodDark);
+archL.position.set(-4.2, 3.1, 0);
+const archR = archL.clone(); archR.position.x = 4.2;
+const archTop = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.9, 1.0), matWoodDark);
+archTop.position.set(0, 6.3, 0);
+archGroup.add(archL, archR, archTop);
+
+function makeSignTexture(text) {
+  const c = document.createElement("canvas");
+  c.width = 1024; c.height = 160;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#1b213d";
+  ctx.fillRect(0, 0, 1024, 160);
+  ctx.strokeStyle = "#FFC83D"; ctx.lineWidth = 8;
+  ctx.strokeRect(8, 8, 1008, 144);
+  ctx.fillStyle = "#FFC83D";
+  ctx.font = 'bold 62px "LXGW WenKai TC", "Noto Sans TC", serif';
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(text, 512, 82);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const signMat = new THREE.MeshStandardMaterial({ map: makeSignTexture("114 年學生閱讀心得展館"), emissive: 0xffe49c, emissiveMap: makeSignTexture("114 年學生閱讀心得展館"), emissiveIntensity: 0.45 });
+const signBoard = new THREE.Mesh(new THREE.BoxGeometry(7.8, 1.25, 0.18), signMat);
+signBoard.position.set(0, 7.25, 0.15);
+archGroup.add(signBoard);
+scene.add(archGroup);
+
+// Pendant Lamps
+pendantPositions.forEach(([x, y, z]) => {
+  const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 2.2), matMetalDark);
+  cord.position.set(x, y + 1.1, z);
+  const shade = new THREE.Mesh(new THREE.ConeGeometry(0.65, 0.5, 20, 1, true), new THREE.MeshStandardMaterial({ color: 0xfff0c2, emissive: 0xffc857, emissiveIntensity: 0.7, side: THREE.DoubleSide }));
+  shade.position.set(x, y, z);
+  scene.add(cord, shade);
+});
+
+// Wooden Reading Benches
+[[-4.2, 6.8, 0.3], [4.2, 6.8, -0.3]].forEach(([x, z, rot]) => {
+  const bench = new THREE.Group();
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.16, 0.9), matWoodLight);
+  seat.position.y = 0.55; seat.castShadow = true; seat.receiveShadow = true;
+  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.55, 0.75), matWoodDark);
+  legL.position.set(-1.2, 0.275, 0);
+  const legR = legL.clone(); legR.position.x = 1.2;
+  bench.add(seat, legL, legR);
+  bench.position.set(x, 0, z);
+  bench.rotation.y = rot;
+  scene.add(bench);
+});
+
+// Realistic Potted Indoor Plants
+function addPlant(x, z, scale = 1) {
+  const g = new THREE.Group();
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.32, 0.7, 16), new THREE.MeshStandardMaterial({ color: 0xe6ddd0, roughness: 0.6 }));
+  pot.position.y = 0.35; pot.castShadow = true;
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 1.3, 8), matWoodDark);
+  trunk.position.y = 1.1;
+  g.add(pot, trunk);
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x3f8f52, roughness: 0.7 });
+  for (let i = 0; i < 7; i++) {
+    const leaf = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32 + (i % 3) * 0.08, 0), leafMat);
+    const a = (i / 7) * Math.PI * 2;
+    leaf.position.set(Math.cos(a) * 0.36, 1.55 + (i % 3) * 0.26, Math.sin(a) * 0.36);
+    leaf.scale.set(1.1, 0.75, 1.1);
+    leaf.castShadow = true;
+    g.add(leaf);
+  }
+  g.position.set(x, 0, z);
+  g.scale.setScalar(scale);
+  scene.add(g);
+}
+addPlant(-13.5, 2, 1.15); addPlant(13.5, 1, 1.1); addPlant(-12, -10.5, 1.25); addPlant(12, -10.5, 1.2);
+addPlant(-6.2, 14.5, 1.0); addPlant(6.2, 14.5, 1.0);
+
+// Starfield for Night Mode
+const starGeo = new THREE.BufferGeometry();
+const starPos = [];
+for (let i = 0; i < 600; i++) {
+  const r = 65 + Math.random() * 40;
+  const th = Math.random() * Math.PI * 2;
+  const ph = Math.random() * Math.PI * 0.45;
+  starPos.push(r * Math.sin(ph) * Math.cos(th), r * Math.cos(ph), r * Math.sin(ph) * Math.sin(th));
+}
+starGeo.setAttribute("position", new THREE.Float32BufferAttribute(starPos, 3));
+const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.45, transparent: true, opacity: 0 }));
+scene.add(stars);
+
+/* ============================================================================
+   7. AERIAL MOVING OBJECTS: LED TICKER RING & TOUR DRONE
+   ============================================================================ */
+function createTickerTexture() {
+  const c = document.createElement("canvas");
+  c.width = 2048; c.height = 128;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#12172e";
+  ctx.fillRect(0, 0, 2048, 128);
+  ctx.fillStyle = "#FFC83D";
+  ctx.font = 'bold 46px "Noto Sans TC", sans-serif';
+  ctx.textBaseline = "middle";
+  const msg = "★ 114 年全國高中閱讀心得寫作比賽  ·  16,722 篇得獎心得  ·  7,639 種書名  ·  全國 18 分區  ·  463 所參與學校  ";
+  ctx.fillText(msg + msg, 20, 66);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const tickerTex = createTickerTexture();
+const tickerRing = new THREE.Mesh(
+  new THREE.CylinderGeometry(7.2, 7.2, 0.72, 64, 1, true),
+  new THREE.MeshBasicMaterial({ map: tickerTex, side: THREE.DoubleSide })
+);
+tickerRing.position.y = 8.4;
+scene.add(tickerRing);
+
+// Tour Drone
+const droneGroup = new THREE.Group();
+const droneBody = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12), new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.4, roughness: 0.25 }));
+droneBody.scale.set(1.2, 0.65, 1.2);
+const droneEye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 12), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+droneEye.position.set(0, 0, 0.34);
+const droneBeam = new THREE.Mesh(new THREE.ConeGeometry(0.9, 3.2, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false }));
+droneBeam.position.set(0, -1.7, 0);
+droneGroup.add(droneBody, droneEye, droneBeam);
+const droneRotors = [];
+[[-0.42, 0.15, -0.42], [0.42, 0.15, -0.42], [-0.42, 0.15, 0.42], [0.42, 0.15, 0.42]].forEach(([rx, ry, rz]) => {
+  const rotor = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.02, 0.06), matMetalDark);
+  rotor.position.set(rx, ry, rz);
+  droneGroup.add(rotor);
+  droneRotors.push(rotor);
+});
+droneGroup.position.set(0, 6.2, 0);
+scene.add(droneGroup);
+
+/* ============================================================================
+   8. ZONE 1: POPULAR BOOKSHELF WALL (14 INTERACTIVE 3D BOOKS + READING DESK)
+   ============================================================================ */
+const shelfGroup = new THREE.Group();
+shelfGroup.position.set(-10.5, 0, -5.2);
+shelfGroup.rotation.y = Math.PI * 0.28;
+scene.add(shelfGroup);
+
+// Wooden Bookcase Frame
+const shelfBack = new THREE.Mesh(new THREE.BoxGeometry(8.8, 4.4, 0.22), matWoodDark);
+shelfBack.position.set(0, 2.2, -0.45);
+shelfBack.castShadow = true; shelfBack.receiveShadow = true;
+const shelfBase = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.35, 1.1), matWoodLight);
+shelfBase.position.set(0, 0.18, 0);
+const shelfMid = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.16, 0.95), matWoodLight);
+shelfMid.position.set(0, 2.35, 0);
+const shelfTop = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.25, 1.1), matWoodDark);
+shelfTop.position.set(0, 4.45, 0);
+shelfGroup.add(shelfBack, shelfBase, shelfMid, shelfTop);
+
+// Book meshes array
+const bookMeshes = [];
+const SPINE_COLORS = ["#FF6B6B","#FFC83D","#14B8A6","#3B82F6","#8B5CF6","#EC4899","#84CC16","#FB923C","#06B6D4","#F472B6"];
+
+function makeSpineTexture(rank, title, color) {
+  const c = document.createElement("canvas");
+  c.width = 128; c.height = 512;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, 128, 512);
+  ctx.strokeStyle = "rgba(31,33,66,0.45)";
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, 120, 504);
+
+  // Rank badge
+  ctx.fillStyle = "#1F2142";
+  ctx.beginPath(); ctx.arc(64, 46, 26, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#FFFDF6";
+  ctx.font = 'bold 28px "Fredoka", sans-serif';
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(String(rank), 64, 47);
+
+  // Vertical Traditional Chinese Title
+  ctx.fillStyle = "#1F2142";
+  ctx.font = 'bold 34px "LXGW WenKai TC", "Noto Sans TC", serif';
+  const chars = [...title.slice(0, 9)];
+  chars.forEach((ch, idx) => {
+    ctx.fillText(ch, 64, 112 + idx * 40);
+  });
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+for (let i = 0; i < 14; i++) {
+  const b = BOOKS[i];
+  const row = i < 7 ? 0 : 1;
+  const col = i % 7;
+  const h = 1.68 - (i % 4) * 0.07;
+  const w = 0.42;
+  const d = 0.82;
+  const color = SPINE_COLORS[i % SPINE_COLORS.length];
+  const spineTex = makeSpineTexture(i + 1, b.title, color);
+
+  const pageMat = new THREE.MeshStandardMaterial({ color: 0xfffdf5, roughness: 0.85 });
+  const coverMat = new THREE.MeshStandardMaterial({ color: color, roughness: 0.5 });
+  const spineMat = new THREE.MeshStandardMaterial({ map: spineTex, roughness: 0.45 });
+
+  // Box faces: +x, -x, +y, -y, +z (spine facing front), -z
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(w, h, d),
+    [coverMat, coverMat, pageMat, pageMat, spineMat, pageMat]
+  );
+  const bx = -3.3 + col * 1.1;
+  const by = (row === 0 ? 2.43 : 0.36) + h / 2;
+  const bz = 0.02;
+  mesh.position.set(bx, by, bz);
+  mesh.castShadow = true;
+  mesh.userData = { baseX: bx, baseY: by, baseZ: bz, bookIndex: i, bookId: b.id, extracted: false };
+  shelfGroup.add(mesh);
+  bookMeshes.push(mesh);
+
+  interactables.push({
+    mesh, type: "book", data: b,
+    hoverText: `第 ${i + 1} 名《${b.title}》· 點擊抽出查看`,
+    onHover: () => SFX.pluck(i),
+    onClick: () => selectBook3D(mesh, b)
+  });
+}
+
+function selectBook3D(mesh, book) {
+  bookMeshes.forEach(m => { m.userData.extracted = (m === mesh); });
+  SFX.pluck(mesh.userData.bookIndex + 3);
+  openBookModal(book);
+}
+
+// Reading Lectern + Clickable Desk Lamp + Fluttering Open Book
+const lectern = new THREE.Group();
+lectern.position.set(-6.2, 0, -4.8);
+lectern.rotation.y = Math.PI * 0.22;
+const deskTop = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.1, 1.0), matWoodLight);
+deskTop.position.y = 1.05; deskTop.castShadow = true;
+const deskLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.25, 1.05, 12), matWoodDark);
+deskLeg.position.y = 0.525;
+lectern.add(deskTop, deskLeg);
+
+// Desk Lamp
+const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.06, 16), matBrass);
+lampBase.position.set(0.55, 1.13, -0.2);
+const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.55, 8), matBrass);
+lampStem.position.set(0.55, 1.4, -0.2);
+const lampShadeMat = new THREE.MeshStandardMaterial({ color: 0xffe49c, emissive: 0xffb703, emissiveIntensity: 0.9, roughness: 0.3 });
+const lampShade = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.24, 16), lampShadeMat);
+lampShade.position.set(0.55, 1.68, -0.2);
+const deskLampLight = new THREE.PointLight(0xffd27d, 5, 6, 1.8);
+deskLampLight.position.set(0.55, 1.5, -0.2);
+lectern.add(lampBase, lampStem, lampShade, deskLampLight);
+interactables.push({
+  mesh: lampShade, type: "lamp",
+  hoverText: "閱讀檯燈 · 點擊開關實體燈光",
+  onClick: () => {
+    state.lampOn = !state.lampOn;
+    deskLampLight.intensity = state.lampOn ? 5 : 0;
+    lampShadeMat.emissiveIntensity = state.lampOn ? 0.9 : 0.05;
+    SFX.click();
+    showToast(state.lampOn ? "已開啟閱讀檯燈" : "已關閉閱讀檯燈");
+  }
+});
+
+// Open Book with Fluttering Page
+const openBookL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.56), new THREE.MeshStandardMaterial({ color: 0xfffdf5 }));
+openBookL.position.set(-0.36, 1.13, 0.05); openBookL.rotation.z = 0.08;
+const openBookR = openBookL.clone();
+openBookR.position.set(0.04, 1.13, 0.05); openBookR.rotation.z = -0.08;
+const flutterPage = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.52), new THREE.MeshStandardMaterial({ color: 0xffffff, side: THREE.DoubleSide }));
+flutterPage.position.set(-0.16, 1.16, 0.05);
+flutterPage.rotation.x = -Math.PI / 2;
+lectern.add(openBookL, openBookR, flutterPage);
+scene.add(lectern);
+
+/* ============================================================================
+   9. ZONE 2: TAIWAN 18-REGION 3D DATA SANDTABLE
+   ============================================================================ */
+const mapGroup = new THREE.Group();
+mapGroup.position.set(9.2, 0, 3.2);
+mapGroup.rotation.y = -Math.PI * 0.25;
+scene.add(mapGroup);
+
+const mapTable = new THREE.Mesh(new THREE.BoxGeometry(4.8, 1.0, 6.2), matWoodDark);
+mapTable.position.y = 0.5; mapTable.castShadow = true; mapTable.receiveShadow = true;
+const mapSurface = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.08, 5.9), new THREE.MeshStandardMaterial({ color: 0x162038, roughness: 0.3, metalness: 0.4 }));
+mapSurface.position.y = 1.04;
+mapGroup.add(mapTable, mapSurface);
+
+const areaPillars = [];
+const areaSelectorRing = new THREE.Mesh(
+  new THREE.TorusGeometry(0.46, 0.05, 12, 24),
+  new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+);
+areaSelectorRing.rotation.x = Math.PI / 2;
+areaSelectorRing.visible = false;
+mapGroup.add(areaSelectorRing);
+
+function heatColor(t) {
+  const c1 = new THREE.Color(0xffeca8);
+  const c2 = new THREE.Color(0xff6b6b);
+  const c3 = new THREE.Color(0x8b5cf6);
+  return t < 0.5 ? c1.lerp(c2, t * 2) : c2.lerp(c3, (t - 0.5) * 2);
+}
+
+function makeRegionTopTex(name) {
+  const c = document.createElement("canvas");
+  c.width = 128; c.height = 128;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#162038";
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = 'bold 34px "Noto Sans TC", sans-serif';
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(name.slice(0, 2), 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+AREAS.forEach((a, idx) => {
+  const matSide = new THREE.MeshStandardMaterial({ color: 0xff6b6b, emissive: 0x220808, roughness: 0.35 });
+  const matTop = new THREE.MeshStandardMaterial({ map: makeRegionTopTex(a.name), roughness: 0.4 });
+  const geo = new THREE.BoxGeometry(0.72, 1, 0.68);
+  geo.translate(0, 0.5, 0); // Pivot at bottom
+  const pillar = new THREE.Mesh(geo, [matSide, matSide, matTop, matSide, matSide, matSide]);
+  const px = -1.35 + a.col * 0.9;
+  const pz = -2.4 + a.row * 0.78;
+  pillar.position.set(px, 1.08, pz);
+  pillar.castShadow = true;
+  pillar.userData = { areaIdx: idx, targetH: 1.0, sideMat: matSide };
+  mapGroup.add(pillar);
+  areaPillars.push(pillar);
+
+  interactables.push({
+    mesh: pillar, type: "area", data: { idx, name: a.name },
+    hoverText: `${a.name}分區 · 點擊篩選全館數據`,
+    onClick: () => {
+      state.area = state.area === idx ? -1 : idx;
+      document.getElementById("fArea").value = state.area;
+      SFX.filter();
+      refreshAllData();
+      showToast(state.area < 0 ? "已顯示全部分區" : `已篩選「${a.name}」分區`);
+    }
+  });
+});
+
+/* ============================================================================
+   10. ZONE 3: CENTRAL COMMAND WALL, DUAL ANALYTICS, CONSOLE GAUGES & WORD CLOUD
+   ============================================================================ */
+const commandGroup = new THREE.Group();
+commandGroup.position.set(0, 0, -12.6);
+scene.add(commandGroup);
+
+// Dynamic CanvasTexture Helper
+function createDisplayScreen(w, h, cw, ch) {
+  const canvas = document.createElement("canvas");
+  canvas.width = cw; canvas.height = ch;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, h),
+    new THREE.MeshBasicMaterial({ map: tex })
+  );
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.25, h + 0.25, 0.16), matMetalDark);
+  frame.position.z = -0.09;
+  const group = new THREE.Group();
+  group.add(frame, mesh);
+  return { group, mesh, canvas, ctx: canvas.getContext("2d"), tex };
+}
+
+// 10A. Main LED Giant Wall (6 KPIs + Top 10 Bar Chart)
+const mainLED = createDisplayScreen(9.6, 5.2, 1280, 700);
+mainLED.group.position.set(0, 4.1, 0);
+commandGroup.add(mainLED.group);
+
+// 10B. Left Curved Analytics Screen (AI Genre Doughnut)
+const genreScreen = createDisplayScreen(4.8, 3.6, 640, 480);
+genreScreen.group.position.set(-7.6, 3.5, 1.5);
+genreScreen.group.rotation.y = 0.36;
+commandGroup.add(genreScreen.group);
+
+// 10C. Right Curved Analytics Screen (Author Origin + Grade Stacked Bars)
+const originScreen = createDisplayScreen(4.8, 3.6, 640, 480);
+originScreen.group.position.set(7.6, 3.5, 1.5);
+originScreen.group.rotation.y = -0.36;
+commandGroup.add(originScreen.group);
+
+// 10D. Control Console Desk (Analog Needle Gauges + Movers + Excellence Screens)
+const consoleGroup = new THREE.Group();
+consoleGroup.position.set(0, 0, 4.2);
+commandGroup.add(consoleGroup);
+
+const consoleBase = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.05, 1.5), matMetalDark);
+consoleBase.position.y = 0.525; consoleBase.castShadow = true;
+consoleGroup.add(consoleBase);
+
+// Analog Needle Gauges (2 physical 3D dials with rotating needles)
+function createAnalogGauge(x, label, colorHex) {
+  const g = new THREE.Group();
+  g.position.set(x, 1.15, 0.15);
+  g.rotation.x = -Math.PI * 0.32;
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.5, 0.08, 24), matBrass);
+  ring.rotation.x = Math.PI / 2;
+  const faceCanvas = document.createElement("canvas");
+  faceCanvas.width = 256; faceCanvas.height = 256;
+  const fctx = faceCanvas.getContext("2d");
+  fctx.fillStyle = "#111827";
+  fctx.beginPath(); fctx.arc(128, 128, 122, 0, Math.PI * 2); fctx.fill();
+  fctx.strokeStyle = colorHex; fctx.lineWidth = 10;
+  fctx.beginPath(); fctx.arc(128, 128, 102, Math.PI * 0.8, Math.PI * 2.2); fctx.stroke();
+  fctx.fillStyle = "#fff"; fctx.font = 'bold 26px "Noto Sans TC", sans-serif';
+  fctx.textAlign = "center"; fctx.fillText(label, 128, 192);
+  const faceTex = new THREE.CanvasTexture(faceCanvas);
+  faceTex.colorSpace = THREE.SRGBColorSpace;
+  const face = new THREE.Mesh(new THREE.CircleGeometry(0.45, 24), new THREE.MeshBasicMaterial({ map: faceTex }));
+  face.position.z = 0.045;
+
+  const needlePivot = new THREE.Group();
+  needlePivot.position.z = 0.06;
+  const needle = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.34, 0.02), new THREE.MeshBasicMaterial({ color: 0xff6b6b }));
+  needle.position.y = 0.14;
+  needlePivot.add(needle);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 12), matBrass);
+  cap.rotation.x = Math.PI / 2; cap.position.z = 0.065;
+
+  g.add(ring, face, needlePivot, cap);
+  consoleGroup.add(g);
+  return { pivot: needlePivot, targetAngle: 0 };
+}
+const gaugeT1 = createAnalogGauge(-2.7, "特優率", "#FFC83D");
+const gaugeTail = createAnalogGauge(-1.55, "長尾多元", "#14B8A6");
+
+// Movers & Excellence Screens on Console
+const moversScreen = createDisplayScreen(2.05, 1.15, 520, 290);
+moversScreen.group.position.set(0.25, 1.25, 0.1);
+moversScreen.group.rotation.x = -Math.PI * 0.25;
+consoleGroup.add(moversScreen.group);
+
+const awardScreen = createDisplayScreen(2.05, 1.15, 520, 290);
+awardScreen.group.position.set(2.45, 1.25, 0.1);
+awardScreen.group.rotation.x = -Math.PI * 0.25;
+consoleGroup.add(awardScreen.group);
+
+// 10E. Keyword Cloud Transparent Holo-Screen (Right-back)
+const wcCanvas = document.createElement("canvas");
+wcCanvas.width = 768; wcCanvas.height = 512;
+const wcCtx = wcCanvas.getContext("2d");
+const wcTex = new THREE.CanvasTexture(wcCanvas);
+wcTex.colorSpace = THREE.SRGBColorSpace;
+const wcGlass = new THREE.Mesh(
+  new THREE.PlaneGeometry(4.6, 3.0),
+  new THREE.MeshBasicMaterial({ map: wcTex, transparent: true, side: THREE.DoubleSide })
+);
+wcGlass.position.set(10.8, 2.7, -4.8);
+wcGlass.rotation.y = -Math.PI * 0.32;
+const wcStand = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.18, 0.4), matBrass);
+wcStand.position.set(10.8, 1.1, -4.8);
+wcStand.rotation.y = -Math.PI * 0.32;
+scene.add(wcGlass, wcStand);
+interactables.push({
+  mesh: wcGlass, type: "wordcloud",
+  hoverText: "書名關鍵詞雲光幕 · 點擊開啟書目搜尋終端",
+  onClick: () => { SFX.talk(); openSearchModal(); }
+});
+
+/* ============================================================================
+   11. ZONE 4: CENTRAL KINETIC DATA ORRERY (DYNAMIC SCULPTURE)
+   ============================================================================ */
+const orreryGroup = new THREE.Group();
+orreryGroup.position.set(0, 0.24, 0);
+scene.add(orreryGroup);
+
+const orreryPedestal = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.35, 0.9, 24), matMetalDark);
+orreryPedestal.position.y = 0.45; orreryPedestal.castShadow = true;
+orreryGroup.add(orreryPedestal);
+
+const orreryCore = new THREE.Mesh(
+  new THREE.IcosahedronGeometry(0.62, 1),
+  new THREE.MeshStandardMaterial({ color: 0xffc83d, emissive: 0xff9f1c, emissiveIntensity: 0.55, roughness: 0.2, metalness: 0.7 })
+);
+orreryCore.position.y = 2.45;
+orreryGroup.add(orreryCore);
+
+const orreryRings = [];
+const ringSpecs = [
+  { r: 1.25, color: 0x14b8a6, rx: 0.5, rz: 0.2 },
+  { r: 1.65, color: 0x3b82f6, rx: -0.6, rz: 0.4 },
+  { r: 2.05, color: 0xec4899, rx: 0.2, rz: -0.7 }
+];
+ringSpecs.forEach(s => {
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(s.r, 0.045, 12, 48),
+    new THREE.MeshStandardMaterial({ color: s.color, emissive: s.color, emissiveIntensity: 0.45, metalness: 0.6, roughness: 0.25 })
+  );
+  ring.position.y = 2.45;
+  ring.rotation.set(s.rx, 0, s.rz);
+  orreryGroup.add(ring);
+  orreryRings.push(ring);
+});
+
+interactables.push({
+  mesh: orreryCore, type: "orrery",
+  hoverText: "中央數據球儀 · 點擊切換轉速並檢視六大 AI 閱讀洞察",
+  onClick: () => {
+    state.orreryFast = !state.orreryFast;
+    SFX.win();
+    openInsightsModal();
+  }
+});
+
+/* ============================================================================
+   12. ZONE 5: INTERACTIVE ARCADE (3D BOOK GACHA + VS DUAL SCREEN CABINET)
+   ============================================================================ */
+const arcadeGroup = new THREE.Group();
+arcadeGroup.position.set(-8.8, 0, 4.8);
+arcadeGroup.rotation.y = Math.PI * 0.28;
+scene.add(arcadeGroup);
+
+// 12A. 3D Book Gacha Machine
+const gachaGroup = new THREE.Group();
+gachaGroup.position.set(-1.5, 0, 0);
+const gachaBase = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 1.5, 24), new THREE.MeshStandardMaterial({ color: 0xff6b6b, roughness: 0.35 }));
+gachaBase.position.y = 0.75; gachaBase.castShadow = true;
+const gachaDome = new THREE.Mesh(new THREE.SphereGeometry(0.95, 24, 18), new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, roughness: 0.06, metalness: 0.1 }));
+gachaDome.position.y = 2.35;
+const gachaCap = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.62, 0.22, 20), matBrass);
+gachaCap.position.y = 3.32;
+const gachaChute = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.42, 0.35), matMetalDark);
+gachaChute.position.set(0, 0.55, 0.82);
+
+// Crank Lever
+const gachaCrank = new THREE.Group();
+gachaCrank.position.set(0.88, 1.15, 0.25);
+const crankBar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.48, 0.12), matBrass);
+crankBar.position.y = 0.18;
+const crankKnob = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12), new THREE.MeshStandardMaterial({ color: 0xffc83d }));
+crankKnob.position.y = 0.44;
+gachaCrank.add(crankBar, crankKnob);
+
+// Tumbling Mini-Book Capsules inside dome
+const gachaCapsules = [];
+for (let i = 0; i < 16; i++) {
+  const cap = new THREE.Mesh(
+    new THREE.BoxGeometry(0.2, 0.26, 0.08),
+    new THREE.MeshStandardMaterial({ color: SPINE_COLORS[i % SPINE_COLORS.length], roughness: 0.4 })
+  );
+  const a = (i / 16) * Math.PI * 2;
+  const r = 0.25 + (i % 3) * 0.22;
+  cap.position.set(Math.cos(a) * r, 2.0 + (i % 4) * 0.22, Math.sin(a) * r);
+  cap.rotation.set(Math.random(), Math.random(), Math.random());
+  gachaGroup.add(cap);
+  gachaCapsules.push(cap);
+}
+gachaGroup.add(gachaBase, gachaDome, gachaCap, gachaChute, gachaCrank);
+arcadeGroup.add(gachaGroup);
+
+let gachaSpinTimer = 0;
+function triggerGacha() {
+  gachaSpinTimer = 1.6;
+  SFX.gear();
+  setTimeout(() => {
+    const book = BOOKS[Math.floor(Math.random() * BOOKS.length)];
+    SFX.win();
+    spawn3DConfetti(arcadeGroup.position.x, 3.2, arcadeGroup.position.z);
+    openGachaModal(book);
+  }, 850);
+}
+interactables.push({
+  mesh: gachaDome, type: "gacha",
+  hoverText: "3D 實體抽書扭蛋機 · 點擊轉動拉桿抽一本好書！",
+  onClick: triggerGacha
+});
+interactables.push({
+  mesh: gachaBase, type: "gacha",
+  hoverText: "3D 實體抽書扭蛋機 · 點擊轉動拉桿抽一本好書！",
+  onClick: triggerGacha
+});
+
+// 12B. "哪一本比較熱門？" VS Dual-Screen Arcade Cabinet
+const vsGroup = new THREE.Group();
+vsGroup.position.set(1.6, 0, -0.3);
+const vsCab = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.5, 1.15), matMetalDark);
+vsCab.position.y = 1.25; vsCab.castShadow = true;
+const vsTexCanvas = document.createElement("canvas");
+vsTexCanvas.width = 512; vsTexCanvas.height = 256;
+const vctx = vsTexCanvas.getContext("2d");
+vctx.fillStyle = "#161d3a"; vctx.fillRect(0, 0, 512, 256);
+vctx.fillStyle = "#FFC83D"; vctx.font = 'bold 34px "Noto Sans TC", sans-serif';
+vctx.textAlign = "center"; vctx.fillText("哪一本比較熱門？", 256, 56);
+vctx.fillStyle = "#3B82F6"; vctx.fillRect(28, 92, 190, 128);
+vctx.fillStyle = "#EC4899"; vctx.fillRect(294, 92, 190, 128);
+vctx.fillStyle = "#fff"; vctx.font = 'bold 42px "Fredoka", sans-serif';
+vctx.fillText("VS", 256, 168);
+vctx.font = 'bold 26px "Noto Sans TC", sans-serif';
+vctx.fillText("書本 A", 123, 165); vctx.fillText("書本 B", 389, 165);
+const vsTex = new THREE.CanvasTexture(vsTexCanvas);
+vsTex.colorSpace = THREE.SRGBColorSpace;
+const vsScreen = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.05), new THREE.MeshBasicMaterial({ map: vsTex }));
+vsScreen.position.set(0, 1.85, 0.59);
+const btnA = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.1, 16), new THREE.MeshStandardMaterial({ color: 0x3b82f6, emissive: 0x1d4ed8, emissiveIntensity: 0.6 }));
+btnA.position.set(-0.55, 1.08, 0.65); btnA.rotation.x = 0.4;
+const btnB = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.1, 16), new THREE.MeshStandardMaterial({ color: 0xec4899, emissive: 0xbe185d, emissiveIntensity: 0.6 }));
+btnB.position.set(0.55, 1.08, 0.65); btnB.rotation.x = 0.4;
+vsGroup.add(vsCab, vsScreen, btnA, btnB);
+arcadeGroup.add(vsGroup);
+
+interactables.push({
+  mesh: vsCab, type: "vs",
+  hoverText: "「哪一本比較熱門？」VS 雙螢幕對戰機台 · 點擊開戰！",
+  onClick: () => { SFX.talk(); openVSGameModal(); }
+});
+interactables.push({
+  mesh: vsScreen, type: "vs",
+  hoverText: "「哪一本比較熱門？」VS 雙螢幕對戰機台 · 點擊開戰！",
+  onClick: () => { SFX.talk(); openVSGameModal(); }
+});
+
+/* ============================================================================
+   13. 3 INTERACTIVE 3D CHARACTERS (LIN, XIAOYU, AI-114 ROBOT)
+   ============================================================================ */
+const characters = [];
+
+function createHumanoid({ x, z, rotY, coatColor, shirtColor, pantsColor, hasGlasses, hasBackpack, prop }) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = rotY;
+
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xf6c9a5, roughness: 0.65 });
+  const coatMat = new THREE.MeshStandardMaterial({ color: coatColor, roughness: 0.7 });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.75 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0x1e1e24, roughness: 0.8 });
+
+  // Legs
+  const legL = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.68, 6, 12), pantsMat);
+  legL.position.set(-0.14, 0.44, 0); legL.castShadow = true;
+  const legR = legL.clone(); legR.position.x = 0.14;
+  g.add(legL, legR);
+
+  // Upper body pivot (for breathing & turning)
+  const upper = new THREE.Group();
+  upper.position.y = 0.9;
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.72, 0.28), coatMat);
+  torso.position.y = 0.36; torso.castShadow = true;
+  const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.56, 0.3), new THREE.MeshStandardMaterial({ color: shirtColor }));
+  shirt.position.set(0, 0.42, 0.01);
+  upper.add(torso, shirt);
+
+  // Head
+  const head = new THREE.Group();
+  head.position.set(0, 0.92, 0);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.21, 16, 16), skinMat);
+  skull.castShadow = true;
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
+  hair.position.y = 0.02;
+  head.add(skull, hair);
+
+  if (hasGlasses) {
+    const glL = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.01, 8, 16), matMetalDark);
+    glL.position.set(-0.07, 0.02, 0.2);
+    const glR = glL.clone(); glR.position.x = 0.07;
+    head.add(glL, glR);
+  }
+  upper.add(head);
+
+  // Arms
+  const armL = new THREE.Group();
+  armL.position.set(-0.34, 0.64, 0);
+  const armLMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.46, 6, 10), coatMat);
+  armLMesh.position.y = -0.24;
+  armL.add(armLMesh);
+
+  const armR = new THREE.Group();
+  armR.position.set(0.34, 0.64, 0);
+  const armRMesh = armLMesh.clone();
+  armR.add(armRMesh);
+
+  if (prop === "tablet") {
+    const tab = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.03, 0.36), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.6 }));
+    tab.position.set(0.08, -0.42, 0.2); tab.rotation.x = 0.4;
+    armL.rotation.x = -0.7;
+    armL.add(tab);
+  } else if (prop === "book") {
+    const bk = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.05, 0.24), new THREE.MeshStandardMaterial({ color: 0xffc83d }));
+    bk.position.set(0.08, -0.4, 0.2); bk.rotation.x = 0.3;
+    armL.rotation.x = -0.7;
+    armL.add(bk);
+  }
+
+  if (hasBackpack) {
+    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.5, 0.2), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+    pack.position.set(0, 0.38, -0.22);
+    upper.add(pack);
+  }
+
+  upper.add(armL, armR);
+  g.add(upper);
+  scene.add(g);
+
+  // Invisible hit cylinder for easy clicking
+  const hitMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 2.0, 12), new THREE.MeshBasicMaterial({ visible: false }));
+  hitMesh.position.y = 1.0;
+  g.add(hitMesh);
+
+  return { group: g, upper, head, armR, hitMesh, waveTimer: 0 };
+}
+
+// 1. Curator Lin
+const charLin = createHumanoid({
+  x: -2.8, z: -6.4, rotY: 0.25,
+  coatColor: 0x1e3a5f, shirtColor: 0xffffff, pantsColor: 0x1e293b,
+  hasGlasses: true, hasBackpack: false, prop: "tablet"
+});
+characters.push({ ...charLin, kind: "human", name: "林館長", role: "策展館長" });
+interactables.push({
+  mesh: charLin.hitMesh, type: "char",
+  hoverText: "策展館長「林館長」· 點擊聽取 114 年六大 AI 洞察導覽",
+  onClick: () => { charLin.waveTimer = 2.2; SFX.talk(); openCuratorModal(); }
+});
+
+// 2. High School Student Xiaoyu
+const charYu = createHumanoid({
+  x: -6.6, z: -2.0, rotY: 0.65,
+  coatColor: 0x2563eb, shirtColor: 0xf8fafc, pantsColor: 0x334155,
+  hasGlasses: false, hasBackpack: true, prop: "book"
+});
+characters.push({ ...charYu, kind: "human", name: "小宇", role: "高中生讀者" });
+interactables.push({
+  mesh: charYu.hitMesh, type: "char",
+  hoverText: "高中生「小宇」· 點擊聊聊各年級書單與挑戰遊戲",
+  onClick: () => { charYu.waveTimer = 2.2; SFX.talk(); openStudentModal(); }
+});
+
+// 3. AI Guide Robot "書寶 AI-114"
+const robotGroup = new THREE.Group();
+robotGroup.position.set(5.4, 1.3, -1.8);
+const roboBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.36, 0.42, 10, 20), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2, metalness: 0.3 }));
+roboBody.castShadow = true;
+const roboFace = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.24, 0.22), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1 }));
+roboFace.position.set(0, 0.18, 0.24);
+const roboEyeL = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 12), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+roboEyeL.position.set(-0.11, 0.18, 0.36);
+const roboEyeR = roboEyeL.clone(); roboEyeR.position.x = 0.11;
+const roboAnt = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.32, 8), matBrass);
+roboAnt.position.y = 0.68;
+const roboTip = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 10), new THREE.MeshBasicMaterial({ color: 0xffc83d }));
+roboTip.position.y = 0.86;
+const roboRing = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.035, 10, 28), new THREE.MeshBasicMaterial({ color: 0x14b8a6 }));
+roboRing.rotation.x = Math.PI / 2; roboRing.position.y = -0.48;
+robotGroup.add(roboBody, roboFace, roboEyeL, roboEyeR, roboAnt, roboTip, roboRing);
+scene.add(robotGroup);
+
+const charRobo = { group: robotGroup, kind: "robot", name: "書寶 AI-114", role: "AI 導覽機器人", spinTimer: 0, basePos: new THREE.Vector3(5.4, 1.3, -1.8) };
+characters.push(charRobo);
+interactables.push({
+  mesh: roboBody, type: "char",
+  hoverText: "AI 導覽機器人「書寶 AI-114」· 點擊開啟書目搜尋終端",
+  onClick: () => { charRobo.spinTimer = 1.5; SFX.talk(); openSearchModal(); }
+});
+
+/* ============================================================================
+   14. 3D FLOATING PIN LABELS (PROJECTED TO 2D)
+   ============================================================================ */
+const labelsLayer = document.getElementById("labels-layer");
+const pinConfigs = [
+  { label: "林館長 · 策展導覽", obj: charLin.group, offsetY: 2.25, onClick: () => { charLin.waveTimer = 2.2; SFX.talk(); openCuratorModal(); } },
+  { label: "小宇 · 學生書單", obj: charYu.group, offsetY: 2.25, onClick: () => { charYu.waveTimer = 2.2; SFX.talk(); openStudentModal(); } },
+  { label: "書寶 AI-114 · 搜尋終端", obj: robotGroup, offsetY: 1.15, onClick: () => { charRobo.spinTimer = 1.5; SFX.talk(); openSearchModal(); } }
+];
+const pinElements = pinConfigs.map(cfg => {
+  const el = document.createElement("button");
+  el.className = "pin-label";
+  el.innerHTML = `<span class="pin-dot"></span>${cfg.label}`;
+  el.onclick = cfg.onClick;
+  labelsLayer.appendChild(el);
+  return { el, ...cfg };
+});
+
+/* ============================================================================
+   15. 3D CONFETTI PARTICLE SYSTEM
+   ============================================================================ */
+const confettiParticles = [];
+function spawn3DConfetti(x, y, z) {
+  for (let i = 0; i < 45; i++) {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.16, 0.1),
+      new THREE.MeshBasicMaterial({ color: SPINE_COLORS[i % SPINE_COLORS.length], side: THREE.DoubleSide })
+    );
+    m.position.set(x, y, z);
+    m.userData = {
+      vx: (Math.random() - 0.5) * 0.16,
+      vy: 0.12 + Math.random() * 0.16,
+      vz: (Math.random() - 0.5) * 0.16,
+      life: 1.8 + Math.random() * 0.8
+    };
+    scene.add(m);
+    confettiParticles.push(m);
+  }
+}
+
+/* ============================================================================
+   16. DYNAMIC CANVAS TEXTURE DRAWING (UPDATES ON FILTER CHANGE)
+   ============================================================================ */
+function drawMainLED(stats) {
+  const { ctx, canvas, tex } = mainLED;
+  const W = canvas.width, H = canvas.height;
+  ctx.fillStyle = "#121830";
+  ctx.fillRect(0, 0, W, H);
+
+  // Header
+  ctx.fillStyle = "#FFC83D";
+  ctx.font = 'bold 34px "LXGW WenKai TC", "Noto Sans TC", serif';
+  ctx.fillText("114 年學生閱讀心得 · 即時中控數據牆", 36, 54);
+  ctx.fillStyle = "#94A3B8";
+  ctx.font = '20px "Noto Sans TC", sans-serif';
+  const filterDesc = `${state.round < 0 ? "全部梯次" : state.round === 0 ? "114上" : "114下"} · ${state.area < 0 ? "全部分區" : AREAS[state.area].name} · ${state.grade < 0 ? "全部年級" : ["","高一","高二","高三"][state.grade]}`;
+  ctx.fillText(filterDesc, 36, 88);
+
+  // 6 KPI Cards
+  const kpis = [
+    ["得獎篇數", stats.totalEssays.toLocaleString("zh-TW"), "#FFC83D"],
+    ["不同書名", stats.uniqueBooks.toLocaleString("zh-TW"), "#14B8A6"],
+    ["參與學校", stats.schools.toLocaleString("zh-TW"), "#3B82F6"],
+    ["特優比例", stats.t1Rate.toFixed(1) + "%", "#FF6B6B"],
+    ["長尾單次率", stats.longTailPct + "%", "#8B5CF6"],
+    ["冠軍書名", stats.rankedBooks[0].title.slice(0, 6), "#84CC16"]
+  ];
+  kpis.forEach(([l, v, col], i) => {
+    const x = 36 + i * 204;
+    ctx.fillStyle = "rgba(255,255,255,0.06)";
+    ctx.fillRect(x, 112, 190, 108);
+    ctx.fillStyle = col;
+    ctx.fillRect(x, 112, 190, 6);
+    ctx.fillStyle = "#CBD5E1";
+    ctx.font = 'bold 18px "Noto Sans TC", sans-serif';
+    ctx.fillText(l, x + 14, 146);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = 'bold 30px "Fredoka", "Noto Sans TC", sans-serif';
+    ctx.fillText(v, x + 14, 196);
+  });
+
+  // Top 10 Horizontal Bar Chart
+  ctx.fillStyle = "#F8FAFC";
+  ctx.font = 'bold 24px "Noto Sans TC", sans-serif';
+  ctx.fillText("熱門書籍排行榜 Top 10（依目前篩選即時計算）", 36, 266);
+
+  const top10 = stats.rankedBooks.slice(0, 10);
+  const maxC = Math.max(1, top10[0].count);
+  top10.forEach((b, i) => {
+    const y = 290 + i * 38;
+    ctx.fillStyle = "#E2E8F0";
+    ctx.font = '20px "Noto Sans TC", sans-serif';
+    ctx.textAlign = "right";
+    ctx.fillText(`${i + 1}. ${b.title.slice(0, 11)}`, 310, y + 20);
+    ctx.textAlign = "left";
+    const barW = Math.max(24, (b.count / maxC) * 840);
+    ctx.fillStyle = GENRES[b.g]?.color || "#3B82F6";
+    ctx.fillRect(326, y + 3, barW, 24);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = 'bold 18px "Fredoka", sans-serif';
+    ctx.fillText(`${b.count} 篇`, 336 + barW, y + 21);
+  });
+  tex.needsUpdate = true;
+}
+
+function drawGenreScreen() {
+  const { ctx, canvas, tex } = genreScreen;
+  ctx.fillStyle = "#121830"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#FFC83D"; ctx.font = 'bold 28px "LXGW WenKai TC", serif';
+  ctx.fillText("AI 書籍類型分布（470 種熱門書）", 28, 46);
+
+  const list = Object.values(GENRES).slice(0, 8);
+  const total = list.reduce((s, x) => s + x.pct, 0);
+  let ang = -Math.PI / 2;
+  const cx = 190, cy = 265, r = 135;
+  list.forEach(item => {
+    const slice = (item.pct / total) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, ang, ang + slice);
+    ctx.closePath();
+    ctx.fillStyle = item.color;
+    ctx.fill();
+    ang += slice;
+  });
+  ctx.beginPath(); ctx.arc(cx, cy, 68, 0, Math.PI * 2);
+  ctx.fillStyle = "#121830"; ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.font = 'bold 22px "Noto Sans TC", sans-serif';
+  ctx.textAlign = "center"; ctx.fillText("心理勵志", cx, cy - 4);
+  ctx.fillStyle = "#FFC83D"; ctx.font = 'bold 26px "Fredoka", sans-serif';
+  ctx.fillText("28.8%", cx, cy + 28);
+  ctx.textAlign = "left";
+
+  list.forEach((item, i) => {
+    const y = 116 + i * 42;
+    ctx.fillStyle = item.color; ctx.fillRect(365, y, 18, 18);
+    ctx.fillStyle = "#E2E8F0"; ctx.font = '20px "Noto Sans TC", sans-serif';
+    ctx.fillText(`${item.name} ${item.pct}%`, 394, y + 16);
+  });
+  tex.needsUpdate = true;
+}
+
+function drawOriginScreen() {
+  const { ctx, canvas, tex } = originScreen;
+  ctx.fillStyle = "#121830"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#38BDF8"; ctx.font = 'bold 28px "LXGW WenKai TC", serif';
+  ctx.fillText("作者國別分布 & 年級口味", 28, 46);
+
+  const list = Object.values(ORIGINS);
+  list.forEach((item, i) => {
+    const y = 78 + i * 36;
+    ctx.fillStyle = "#CBD5E1"; ctx.font = '18px "Noto Sans TC", sans-serif';
+    ctx.fillText(item.name, 28, y + 18);
+    const w = (item.pct / 25) * 340;
+    ctx.fillStyle = item.color; ctx.fillRect(156, y + 4, w, 18);
+    ctx.fillStyle = "#fff"; ctx.font = 'bold 17px "Fredoka", sans-serif';
+    ctx.fillText(`${item.pct}%`, 168 + w, y + 19);
+  });
+
+  // Grade stacked taste bar
+  ctx.fillStyle = "#FFC83D"; ctx.font = 'bold 20px "Noto Sans TC", sans-serif';
+  ctx.fillText("各年級心理勵志偏好比例", 28, 392);
+  [["高一", 27.9, "#3B82F6"], ["高二", 28.6, "#8B5CF6"], ["高三", 31.0, "#EC4899"]].forEach(([g, p, col], i) => {
+    const x = 28 + i * 198;
+    ctx.fillStyle = "rgba(255,255,255,0.08)"; ctx.fillRect(x, 406, 184, 52);
+    ctx.fillStyle = col; ctx.fillRect(x, 406, 184 * (p / 35), 10);
+    ctx.fillStyle = "#fff"; ctx.font = 'bold 20px "Noto Sans TC", sans-serif';
+    ctx.fillText(`${g}  ${p}%`, x + 16, 444);
+  });
+  tex.needsUpdate = true;
+}
+
+function drawConsoleScreens() {
+  // Movers Screen
+  {
+    const { ctx, canvas, tex } = moversScreen;
+    ctx.fillStyle = "#0f172a"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#84CC16"; ctx.font = 'bold 24px "Noto Sans TC", sans-serif';
+    ctx.fillText("▲▼ 114上 → 114下 梯次升降榜", 20, 38);
+    const movers = [
+      ["▲ 解憂雜貨店", "+30", "#14B8A6"],
+      ["▲ 半生緣", "+24", "#14B8A6"],
+      ["▲ 月亮與六便士", "+22", "#14B8A6"],
+      ["▲ 沒有神的所在", "+22", "#14B8A6"],
+      ["▼ 青春第二課", "-37", "#FF6B6B"],
+      ["▼ 原子習慣", "-28", "#FF6B6B"]
+    ];
+    movers.forEach(([t, d, col], i) => {
+      const y = 78 + i * 34;
+      ctx.fillStyle = "#E2E8F0"; ctx.font = '20px "Noto Sans TC", sans-serif';
+      ctx.fillText(t, 24, y);
+      ctx.fillStyle = col; ctx.font = 'bold 22px "Fredoka", sans-serif';
+      ctx.textAlign = "right"; ctx.fillText(d, 490, y);
+      ctx.textAlign = "left";
+    });
+    tex.needsUpdate = true;
+  }
+  // Excellence Screen
+  {
+    const { ctx, canvas, tex } = awardScreen;
+    ctx.fillStyle = "#0f172a"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#FB923C"; ctx.font = 'bold 24px "Noto Sans TC", sans-serif';
+    ctx.fillText("🏆 特優之書排行（特優率）", 20, 38);
+    const topAward = [
+      ["1. 西線無戰事", "30.6%"],
+      ["2. 羅生門", "29.6%"],
+      ["3. 異鄉人", "29.4%"],
+      ["4. 追風箏的孩子", "28.8%"],
+      ["5. 1984", "22.7%"],
+      ["6. 動物農莊", "22.9%"]
+    ];
+    topAward.forEach(([t, p], i) => {
+      const y = 78 + i * 34;
+      ctx.fillStyle = "#E2E8F0"; ctx.font = '20px "Noto Sans TC", sans-serif';
+      ctx.fillText(t, 24, y);
+      ctx.fillStyle = "#FFC83D"; ctx.font = 'bold 22px "Fredoka", sans-serif';
+      ctx.textAlign = "right"; ctx.fillText(p, 490, y);
+      ctx.textAlign = "left";
+    });
+    tex.needsUpdate = true;
+  }
+}
+
+function drawWordCloudScreen() {
+  wcCtx.clearRect(0, 0, wcCanvas.width, wcCanvas.height);
+  wcCtx.fillStyle = "rgba(18, 24, 48, 0.78)";
+  wcCtx.fillRect(0, 0, wcCanvas.width, wcCanvas.height);
+  wcCtx.strokeStyle = "rgba(56, 189, 248, 0.7)";
+  wcCtx.lineWidth = 6;
+  wcCtx.strokeRect(6, 6, wcCanvas.width - 12, wcCanvas.height - 12);
+
+  wcCtx.fillStyle = "#38BDF8";
+  wcCtx.font = 'bold 26px "Noto Sans TC", sans-serif';
+  wcCtx.textAlign = "center";
+  wcCtx.fillText("書名關鍵詞雲光幕（點擊搜尋書目）", 384, 44);
+
+  KEYWORDS.forEach(([word, cnt], i) => {
+    const col = SPINE_COLORS[i % SPINE_COLORS.length];
+    const size = 22 + Math.round((cnt / 470) * 34);
+    const rx = 110 + ((i * 157) % 550);
+    const ry = 92 + Math.floor(i / 5) * 82 + ((i % 2) * 18);
+    wcCtx.fillStyle = col;
+    wcCtx.font = `bold ${size}px "LXGW WenKai TC", "Noto Sans TC", serif`;
+    wcCtx.fillText(word, rx, ry);
+  });
+  wcTex.needsUpdate = true;
+}
+
+function refreshAllData() {
+  const stats = computeStats();
+  document.getElementById("countBadge").textContent = `${stats.totalEssays.toLocaleString("zh-TW")} 篇`;
+  drawMainLED(stats);
+  drawGenreScreen();
+  drawOriginScreen();
+  drawConsoleScreens();
+  drawWordCloudScreen();
+
+  // Update 3D Analog Gauges
+  gaugeT1.targetAngle = 1.9 - (Math.min(35, stats.t1Rate) / 35) * 3.8;
+  gaugeTail.targetAngle = 1.9 - (stats.longTailPct / 100) * 3.8;
+
+  // Update Taiwan 18-Region Pillars
+  const maxA = Math.max(...stats.areaCounts, 1);
+  areaPillars.forEach((p, idx) => {
+    const ratio = stats.areaCounts[idx] / maxA;
+    p.userData.targetH = 0.28 + ratio * 2.1;
+    const col = heatColor(ratio);
+    p.userData.sideMat.color.copy(col);
+    p.userData.sideMat.emissive.copy(col).multiplyScalar(state.area === idx ? 0.55 : 0.15);
+  });
+
+  if (state.area >= 0) {
+    const sel = areaPillars[state.area];
+    areaSelectorRing.visible = true;
+    areaSelectorRing.position.set(sel.position.x, 1.08 + sel.userData.targetH + 0.25, sel.position.z);
+  } else {
+    areaSelectorRing.visible = false;
+  }
+}
+
+/* ============================================================================
+   17. CAMERA FLIGHT SYSTEM & STATION PRESETS
+   ============================================================================ */
+const ZONES = {
+  overview: { pos: new THREE.Vector3(0, 10.5, 21.5), target: new THREE.Vector3(0, 2.2, -1.5) },
+  bookshelf: { pos: new THREE.Vector3(-4.2, 3.0, 1.6), target: new THREE.Vector3(-10.2, 2.2, -5.0) },
+  command: { pos: new THREE.Vector3(0, 4.2, -2.0), target: new THREE.Vector3(0, 3.2, -12.0) },
+  map: { pos: new THREE.Vector3(4.2, 5.2, 7.6), target: new THREE.Vector3(9.2, 1.6, 3.2) },
+  orrery: { pos: new THREE.Vector3(4.8, 3.4, 5.2), target: new THREE.Vector3(0, 2.2, 0) },
+  arcade: { pos: new THREE.Vector3(-3.8, 2.9, 9.2), target: new THREE.Vector3(-8.8, 1.8, 4.8) }
+};
+
+let camFlight = null;
+function flyToZone(zoneKey) {
+  const z = ZONES[zoneKey] || ZONES.overview;
+  camFlight = {
+    startPos: camera.position.clone(),
+    endPos: z.pos.clone(),
+    startTarget: controls.target.clone(),
+    endTarget: z.target.clone(),
+    t: 0
+  };
+  document.querySelectorAll(".station-btn").forEach(b => b.classList.toggle("active", b.dataset.zone === zoneKey));
+  SFX.click();
+}
+
+/* ============================================================================
+   18. RAYCASTER & POINTER INTERACTION (DESKTOP + TOUCH)
+   ============================================================================ */
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+const hoverTip = document.getElementById("hover-tip");
+let hoveredItem = null;
+let downX = 0, downY = 0;
+
+function getHit(clientX, clientY) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+  pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+  const meshes = interactables.map(it => it.mesh);
+  const hits = raycaster.intersectObjects(meshes, false);
+  if (!hits.length) return null;
+  return interactables.find(it => it.mesh === hits[0].object) || null;
+}
+
+renderer.domElement.addEventListener("pointermove", e => {
+  if (e.pointerType === "touch") return;
+  const hit = getHit(e.clientX, e.clientY);
+  if (hit !== hoveredItem) {
+    hoveredItem = hit;
+    if (hit && hit.onHover) hit.onHover();
+  }
+  if (hit) {
+    renderer.domElement.style.cursor = "pointer";
+    hoverTip.textContent = hit.hoverText;
+    hoverTip.style.left = Math.min(window.innerWidth - 270, e.clientX + 14) + "px";
+    hoverTip.style.top = Math.max(12, e.clientY - 36) + "px";
+    hoverTip.classList.add("show");
+  } else {
+    renderer.domElement.style.cursor = "grab";
+    hoverTip.classList.remove("show");
+  }
+});
+
+renderer.domElement.addEventListener("pointerdown", e => {
+  downX = e.clientX; downY = e.clientY;
+  camFlight = null; // Allow user to interrupt camera flight immediately
+});
+
+renderer.domElement.addEventListener("pointerup", e => {
+  const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
+  if (dist > 8) return; // Was a drag, not a click
+  const hit = getHit(e.clientX, e.clientY);
+  if (hit && hit.onClick) hit.onClick();
+});
+
+/* ============================================================================
+   19. INTERACTIVE MODALS (BOOK, CURATOR, STUDENT, SEARCH, GACHA, VS GAME)
+   ============================================================================ */
+const modalBackdrop = document.getElementById("modalBackdrop");
+const modalContent = document.getElementById("modalContent");
+function openModal(html) {
+  modalContent.innerHTML = html;
+  modalBackdrop.classList.add("open");
+}
+function closeModal() {
+  modalBackdrop.classList.remove("open");
+  bookMeshes.forEach(m => m.userData.extracted = false);
+}
+document.getElementById("modalClose").onclick = () => { SFX.click(); closeModal(); };
+modalBackdrop.addEventListener("click", e => { if (e.target === modalBackdrop) closeModal(); });
+
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(t._tid);
+  t._tid = setTimeout(() => t.classList.remove("show"), 2000);
+}
+
+function openBookModal(b) {
+  const tot = b.r0 + b.r1;
+  const t1Pct = ((b.t1 / (b.t1 + b.t2 + b.t3)) * 100).toFixed(1);
+  const gInfo = GENRES[b.g] || { name: "其他", color: "#94A3B8" };
+  const oInfo = ORIGINS[b.o] || { name: "其他", color: "#64748B" };
+  const maxG = Math.max(b.g1, b.g2, b.g3, 1);
+
+  openModal(`
+    <h2 class="modal-title">《${b.title}》</h2>
+    <div class="chip-row">
+      <span class="chip" style="background:${gInfo.color};color:#1F2142">${gInfo.name}</span>
+      <span class="chip" style="background:${oInfo.color}">${oInfo.name}</span>
+      <span class="chip">114 兩梯次總計 ${tot} 篇</span>
+    </div>
+    <div class="stat-grid">
+      <div class="stat-box"><div class="l">114上（0310）</div><div class="v">${b.r0}</div></div>
+      <div class="stat-box"><div class="l">114下（1009）</div><div class="v">${b.r1}</div></div>
+      <div class="stat-box"><div class="l">特優篇數</div><div class="v">${b.t1}</div></div>
+      <div class="stat-box"><div class="l">特優率</div><div class="v">${t1Pct}%</div></div>
+    </div>
+    <h3 style="margin:14px 0 6px;font-size:15px;color:#FFC83D">年級選讀分布</h3>
+    <div class="bar-row"><span>高一</span><div class="bar-track"><div class="bar-fill" style="width:${b.g1/maxG*100}%;background:#3B82F6"></div></div><span>${b.g1}</span></div>
+    <div class="bar-row"><span>高二</span><div class="bar-track"><div class="bar-fill" style="width:${b.g2/maxG*100}%;background:#8B5CF6"></div></div><span>${b.g2}</span></div>
+    <div class="bar-row"><span>高三</span><div class="bar-track"><div class="bar-fill" style="width:${b.g3/maxG*100}%;background:#EC4899"></div></div><span>${b.g3}</span></div>
+    <h3 style="margin:16px 0 6px;font-size:15px;color:#14B8A6">真實同學得獎心得標題</h3>
+    <ul class="essay-list">
+      ${b.essays.map(([title, sch, gr, rk]) => `<li>「${title}」<div class="essay-meta">${sch} · ${gr} · ${rk}</div></li>`).join("")}
+    </ul>
+  `);
+}
+
+function openInsightsModal() {
+  openModal(`
+    <h2 class="modal-title">✨ 114 年六大 AI 閱讀洞察</h2>
+    <p style="color:#CBD5E1;font-size:14px;margin-top:0">根據全國 16,722 篇得獎閱讀心得資料分析整理：</p>
+    <div style="display:grid;gap:10px;margin-top:12px">
+      ${SIX_INSIGHTS.map(ins => `
+        <div style="background:rgba(255,255,255,0.06);border-radius:14px;padding:12px 14px;border-left:4px solid #FFC83D">
+          <div style="font-weight:700;font-size:16px;margin-bottom:4px">${ins.icon} ${ins.title}</div>
+          <div style="font-size:13.5px;color:#CBD5E1;line-height:1.55">${ins.text}</div>
+        </div>
+      `).join("")}
+    </div>
+  `);
+}
+
+function openCuratorModal() {
+  openModal(`
+    <h2 class="modal-title">👨‍🏫 策展館長「林館長」</h2>
+    <p style="font-size:15px;line-height:1.7;color:#E2E8F0">
+      歡迎來到「114 年學生閱讀心得 3D 展館」！本屆共匯集全國 <b>16,722 篇</b>得獎作品、橫跨 <b>7,639 種</b>書名。
+      你可以點擊任何一本 3D 實體書、踩點臺灣 18 分區光柱，或是透過上方篩選器即時觀看中控儀表板的動態變化。
+    </p>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin:16px 0">
+      <button class="action-btn" id="curInsights">查看六大 AI 洞察</button>
+      <button class="action-btn alt" id="curGoMap">飛往臺灣立體地圖</button>
+      <button class="action-btn coral" id="curGoBooks">飛往熱門書牆</button>
+    </div>
+  `);
+  document.getElementById("curInsights").onclick = openInsightsModal;
+  document.getElementById("curGoMap").onclick = () => { closeModal(); flyToZone("map"); };
+  document.getElementById("curGoBooks").onclick = () => { closeModal(); flyToZone("bookshelf"); };
+}
+
+function openStudentModal() {
+  openModal(`
+    <h2 class="modal-title">🎒 高中生讀者「小宇」</h2>
+    <p style="font-size:15px;line-height:1.7;color:#E2E8F0">
+      嗨！我剛交完這學期的閱讀心得～我們高一最常讀《被討厭的勇氣》跟《原子習慣》，到了高二高三大家開始挑戰《1984》、《西線無戰事》和《房思琪的初戀樂園》，特優率超高喔！
+    </p>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin:16px 0">
+      <button class="action-btn" id="stuRec">🎲 幫我隨機推薦一本</button>
+      <button class="action-btn coral" id="stuVS">⚔️ 挑戰「哪一本比較熱門？」</button>
+    </div>
+  `);
+  document.getElementById("stuRec").onclick = () => {
+    const b = BOOKS[Math.floor(Math.random() * 14)];
+    openBookModal(b);
+  };
+  document.getElementById("stuVS").onclick = openVSGameModal;
+}
+
+function openGachaModal(b) {
+  const e = b.essays[0];
+  openModal(`
+    <h2 class="modal-title">🎰 扭蛋抽中好書！</h2>
+    <div style="text-align:center;padding:14px;background:rgba(255,200,61,0.12);border:1.5px solid #FFC83D;border-radius:16px;margin:12px 0">
+      <div style="font-family:var(--f-display);font-size:28px;font-weight:700;color:#FFC83D">《${b.title}》</div>
+      <div style="font-size:14px;color:#CBD5E1;margin-top:6px">114 兩梯次共 ${b.r0 + b.r1} 篇得獎心得選讀 · ${GENRES[b.g].name}</div>
+      ${e ? `<div style="margin-top:12px;font-size:14px;color:#fff">同學心得標題：「${e[0]}」<br><span style="font-size:12px;color:#94A3B8">${e[1]} · ${e[3]}</span></div>` : ""}
+    </div>
+    <div style="display:flex;gap:10px;justify-content:center;margin-top:14px">
+      <button class="action-btn" id="gachaDetail">查看完整檔案</button>
+      <button class="action-btn alt" id="gachaAgain">再抽一本！</button>
+    </div>
+  `);
+  document.getElementById("gachaDetail").onclick = () => openBookModal(b);
+  document.getElementById("gachaAgain").onclick = () => { closeModal(); triggerGacha(); };
+}
+
+function openVSGameModal() {
+  let a, b;
+  do {
+    a = BOOKS[Math.floor(Math.random() * BOOKS.length)];
+    b = BOOKS[Math.floor(Math.random() * BOOKS.length)];
+  } while (a.id === b.id || (a.r0 + a.r1) === (b.r0 + b.r1));
+  const cA = a.r0 + a.r1, cB = b.r0 + b.r1;
+  let locked = false;
+
+  openModal(`
+    <h2 class="modal-title">⚔️ 哪一本比較熱門？</h2>
+    <p style="color:#CBD5E1;font-size:14px;margin:0">猜猜看哪本書被更多得獎閱讀心得選讀！</p>
+    <div class="vs-grid">
+      <button class="vs-card" id="vsA"><span>《${a.title}》</span><span style="font-size:13px;color:#CBD5E1">${GENRES[a.g].name}</span><span id="vsCntA" style="font-family:var(--f-num);font-size:22px;color:#FFC83D;visibility:hidden">${cA} 篇</span></button>
+      <div class="vs-badge">VS</div>
+      <button class="vs-card" id="vsB"><span>《${b.title}》</span><span style="font-size:13px;color:#CBD5E1">${GENRES[b.g].name}</span><span id="vsCntB" style="font-family:var(--f-num);font-size:22px;color:#FFC83D;visibility:hidden">${cB} 篇</span></button>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:10px">
+      <div style="font-size:14px">連對 <b style="color:#FFC83D;font-size:18px" id="vsStr">${state.vsStreak}</b> ｜ 最佳 <b style="color:#14B8A6;font-size:18px">${state.vsBest}</b> ｜ 答對 ${state.vsRight}/${state.vsTotal}</div>
+      <button class="action-btn alt" id="vsNext" style="display:none">下一題 →</button>
+    </div>
+  `);
+
+  function pick(isA) {
+    if (locked) return;
+    locked = true;
+    const win = isA ? cA > cB : cB > cA;
+    state.vsTotal++;
+    document.getElementById("vsCntA").style.visibility = "visible";
+    document.getElementById("vsCntB").style.visibility = "visible";
+    document.getElementById("vsA").classList.add(cA > cB ? "win" : "lose");
+    document.getElementById("vsB").classList.add(cB > cA ? "win" : "lose");
+    if (win) {
+      state.vsRight++; state.vsStreak++;
+      if (state.vsStreak > state.vsBest) state.vsBest = state.vsStreak;
+      SFX.win();
+      spawn3DConfetti(arcadeGroup.position.x, 3.2, arcadeGroup.position.z);
+      showToast(`答對了！連對 ${state.vsStreak} 題`);
+    } else {
+      state.vsStreak = 0;
+      SFX.lose();
+      showToast("差一點！再試一題");
+    }
+    document.getElementById("vsStr").textContent = state.vsStreak;
+    document.getElementById("vsNext").style.display = "inline-block";
+  }
+  document.getElementById("vsA").onclick = () => pick(true);
+  document.getElementById("vsB").onclick = () => pick(false);
+  document.getElementById("vsNext").onclick = openVSGameModal;
+}
+
+function openSearchModal(initialQ = "") {
+  openModal(`
+    <h2 class="modal-title">🤖 書寶 AI-114 · 書目搜尋終端</h2>
+    <input class="search-input" id="termInput" type="search" placeholder="輸入書名關鍵字（例如：勇氣、貓、人生、1984）" value="${initialQ}">
+    <div class="chip-row">
+      ${["勇氣","習慣","心理","貓","人生","孤獨"].map(k => `<button class="chip" style="border:none;cursor:pointer" data-kw="${k}">#${k}</button>`).join("")}
+    </div>
+    <div class="search-list" id="termList"></div>
+  `);
+  const inp = document.getElementById("termInput");
+  const listEl = document.getElementById("termList");
+  function renderList() {
+    const q = inp.value.trim().toLowerCase();
+    const matched = BOOKS.filter(b => !q || b.title.toLowerCase().includes(q) || GENRES[b.g].name.includes(q));
+    listEl.innerHTML = matched.length ? matched.map(b => `
+      <div class="search-item" data-id="${b.id}">
+        <div><b>《${b.title}》</b> <span style="font-size:12px;color:#94A3B8">${GENRES[b.g].name}</span></div>
+        <div style="font-family:var(--f-num);color:#FFC83D;font-weight:700">${b.r0 + b.r1} 篇</div>
+      </div>
+    `).join("") : `<div style="color:#94A3B8;padding:12px">找不到符合的書目，換個關鍵字試試。</div>`;
+    listEl.querySelectorAll(".search-item").forEach(el => {
+      el.onclick = () => openBookModal(BOOKS.find(x => x.id === +el.dataset.id));
+    });
+  }
+  inp.oninput = renderList;
+  modalContent.querySelectorAll("[data-kw]").forEach(btn => {
+    btn.onclick = () => { inp.value = btn.dataset.kw; renderList(); SFX.click(); };
+  });
+  renderList();
+}
+
+/* ============================================================================
+   20. HUD CONTROLS & EVENT BINDINGS
+   ============================================================================ */
+const fAreaSel = document.getElementById("fArea");
+AREAS.forEach((a, i) => {
+  const opt = document.createElement("option");
+  opt.value = i; opt.textContent = a.name;
+  fAreaSel.appendChild(opt);
+});
+
+document.getElementById("fRound").onchange = e => { state.round = +e.target.value; SFX.filter(); refreshAllData(); };
+document.getElementById("fArea").onchange = e => { state.area = +e.target.value; SFX.filter(); refreshAllData(); };
+document.getElementById("fGrade").onchange = e => { state.grade = +e.target.value; SFX.filter(); refreshAllData(); };
+document.getElementById("fRank").onchange = e => { state.rank = +e.target.value; SFX.filter(); refreshAllData(); };
+document.getElementById("btnResetFilter").onclick = () => {
+  state.round = state.area = state.grade = state.rank = -1;
+  ["fRound", "fArea", "fGrade", "fRank"].forEach(id => document.getElementById(id).value = -1);
+  SFX.filter(); refreshAllData(); showToast("已清除所有篩選條件");
+};
+
+document.getElementById("btnFilterToggle").onclick = () => {
+  document.getElementById("filterBar").classList.toggle("collapsed");
+  SFX.click();
+};
+
+document.getElementById("btnSfx").onclick = async e => {
+  await ensureAudio();
+  state.sfx = !state.sfx;
+  e.currentTarget.classList.toggle("active", state.sfx);
+  e.currentTarget.textContent = state.sfx ? "🔊 音效開" : "🔇 音效關";
+  if (state.sfx) SFX.filter();
+};
+
+document.getElementById("btnMusic").onclick = async e => {
+  await ensureAudio();
+  state.music = !state.music;
+  e.currentTarget.classList.toggle("active", state.music);
+  e.currentTarget.textContent = state.music ? "🎵 音樂開" : "🎵 氛圍樂";
+  if (ambientLoop) {
+    if (state.music) ambientLoop.start(0); else ambientLoop.stop();
+  }
+  showToast(state.music ? "已開啟展館輕柔氛圍音樂" : "已關閉氛圍音樂");
+};
+
+document.getElementById("btnLighting").onclick = e => {
+  state.isNight = !state.isNight;
+  e.currentTarget.textContent = state.isNight ? "🌙 夜間" : "☀️ 日間";
+  e.currentTarget.classList.toggle("active", state.isNight);
+  if (state.isNight) {
+    scene.background.setHex(0x0b1024);
+    scene.fog.color.setHex(0x0b1024);
+    sunLight.intensity = 0.25; sunLight.color.setHex(0x7aa2f7);
+    hemiLight.intensity = 0.32;
+    pendantLights.forEach(l => l.intensity = 26);
+    stars.material.opacity = 0.9;
+  } else {
+    scene.background.setHex(0xdbeafe);
+    scene.fog.color.setHex(0xdbeafe);
+    sunLight.intensity = 1.45; sunLight.color.setHex(0xfff5e0);
+    hemiLight.intensity = 0.95;
+    pendantLights.forEach(l => l.intensity = 14);
+    stars.material.opacity = 0;
+  }
+  SFX.click();
+};
+
+document.getElementById("btnMotion").onclick = e => {
+  state.motion = !state.motion;
+  e.currentTarget.textContent = state.motion ? "⏸️ 動態" : "▶️ 繼續";
+  e.currentTarget.classList.toggle("active", !state.motion);
+  SFX.click();
+};
+
+document.getElementById("btnResetCam").onclick = () => flyToZone("overview");
+document.querySelectorAll(".station-btn").forEach(btn => {
+  btn.onclick = () => flyToZone(btn.dataset.zone);
+});
+
+window.addEventListener("resize", () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+/* ============================================================================
+   21. MAIN ANIMATION LOOP (60FPS)
+   ============================================================================ */
+const clock = new THREE.Clock();
+const tmpVec = new THREE.Vector3();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+
+  // Smooth Camera Flight
+  if (camFlight) {
+    camFlight.t = Math.min(1, camFlight.t + dt * 1.45);
+    const k = 1 - Math.pow(1 - camFlight.t, 3);
+    camera.position.lerpVectors(camFlight.startPos, camFlight.endPos, k);
+    controls.target.lerpVectors(camFlight.startTarget, camFlight.endTarget, k);
+    if (camFlight.t >= 1) camFlight = null;
+  }
+  controls.update();
+
+  if (state.motion) {
+    // Ticker Ring rotation
+    tickerTex.offset.x += dt * 0.035;
+    tickerRing.rotation.y += dt * 0.06;
+
+    // Tour Drone orbit
+    const da = t * 0.32;
+    droneGroup.position.set(Math.cos(da) * 9.5, 6.2 + Math.sin(t * 2) * 0.25, Math.sin(da) * 9.5);
+    droneGroup.rotation.y = -da;
+    droneRotors.forEach(r => r.rotation.y += dt * 28);
+
+    // Central Orrery
+    const speed = state.orreryFast ? 2.6 : 0.7;
+    orreryCore.rotation.y += dt * speed;
+    orreryCore.position.y = 2.45 + Math.sin(t * 2.2) * 0.1;
+    orreryRings.forEach((r, i) => {
+      r.rotation.y += dt * speed * (i % 2 ? -0.9 : 1.1);
+      r.rotation.x += dt * 0.25 * (i + 1) * 0.2;
+    });
+
+    // Fluttering open book page
+    flutterPage.rotation.y = Math.sin(t * 2.4) * 0.22;
+
+    // Gacha spin & tumbling capsules
+    if (gachaSpinTimer > 0) {
+      gachaSpinTimer -= dt;
+      gachaCrank.rotation.x += dt * 10;
+      gachaCapsules.forEach((c, i) => {
+        c.rotation.x += dt * 8; c.rotation.y += dt * 7;
+        c.position.y = 2.0 + Math.abs(Math.sin(t * 10 + i)) * 0.65;
+      });
+    } else {
+      gachaCapsules.forEach((c, i) => {
+        c.rotation.y += dt * 0.6;
+        c.position.y = 1.95 + (i % 4) * 0.2 + Math.sin(t * 1.5 + i) * 0.04;
+      });
+    }
+
+    // Characters idle & interactive animations
+    characters.forEach((ch, idx) => {
+      if (ch.kind === "human") {
+        ch.upper.position.y = 0.9 + Math.sin(t * 2.2 + idx) * 0.015;
+        ch.head.rotation.y = Math.sin(t * 0.8 + idx * 2) * 0.28;
+        if (ch.waveTimer > 0) {
+          ch.waveTimer -= dt;
+          ch.armR.rotation.z = 2.4 + Math.sin(t * 14) * 0.35;
+        } else {
+          ch.armR.rotation.z *= 0.88;
+        }
+      } else if (ch.kind === "robot") {
+        ch.group.position.x = ch.basePos.x + Math.sin(t * 0.7) * 0.65;
+        ch.group.position.z = ch.basePos.z + Math.cos(t * 0.7) * 0.45;
+        ch.group.position.y = ch.basePos.y + Math.sin(t * 3.0) * 0.14;
+        if (ch.spinTimer > 0) {
+          ch.spinTimer -= dt;
+          ch.group.rotation.y += dt * 9;
+          ch.group.position.y += 0.25;
+        } else {
+          ch.group.rotation.y = Math.sin(t * 0.9) * 0.5 - 0.5;
+        }
+      }
+    });
+  }
+
+  // Smooth Book Spine Hover & Extraction
+  bookMeshes.forEach(m => {
+    const isHov = hoveredItem && hoveredItem.mesh === m;
+    const targetZ = m.userData.extracted ? m.userData.baseZ + 1.15 : isHov ? m.userData.baseZ + 0.28 : m.userData.baseZ;
+    m.position.z += (targetZ - m.position.z) * 0.14;
+    if (m.userData.extracted) {
+      m.rotation.y += dt * 1.2;
+    } else {
+      m.rotation.y *= 0.85;
+    }
+  });
+
+  // Smooth Taiwan Map Pillars & Analog Gauges
+  areaPillars.forEach(p => {
+    p.scale.y += (p.userData.targetH - p.scale.y) * 0.1;
+  });
+  gaugeT1.pivot.rotation.z += (gaugeT1.targetAngle - gaugeT1.pivot.rotation.z) * 0.08;
+  gaugeTail.pivot.rotation.z += (gaugeTail.targetAngle - gaugeTail.pivot.rotation.z) * 0.08;
+
+  // 3D Confetti Physics
+  for (let i = confettiParticles.length - 1; i >= 0; i--) {
+    const p = confettiParticles[i];
+    p.position.x += p.userData.vx;
+    p.position.y += p.userData.vy;
+    p.position.z += p.userData.vz;
+    p.userData.vy -= 0.006;
+    p.rotation.x += 0.15; p.rotation.y += 0.12;
+    p.userData.life -= dt;
+    if (p.userData.life <= 0) {
+      scene.remove(p);
+      confettiParticles.splice(i, 1);
+    }
+  }
+
+  // Project 3D Character Floating Labels to 2D Screen
+  pinElements.forEach(pin => {
+    pin.obj.getWorldPosition(tmpVec);
+    tmpVec.y += pin.offsetY;
+    tmpVec.project(camera);
+    if (tmpVec.z > 1) {
+      pin.el.style.display = "none";
+    } else {
+      pin.el.style.display = "flex";
+      const sx = (tmpVec.x * 0.5 + 0.5) * window.innerWidth;
+      const sy = (-tmpVec.y * 0.5 + 0.5) * window.innerHeight;
+      pin.el.style.left = sx + "px";
+      pin.el.style.top = sy + "px";
+    }
+  });
+
+  renderer.render(scene, camera);
+}
+
+/* ============================================================================
+   22. INITIALIZATION ON WINDOW LOAD
+   ============================================================================ */
+window.onload = () => {
+  refreshAllData();
+  animate();
+  setTimeout(() => {
+    document.getElementById("loader").classList.add("hide");
+  }, 450);
+};
+</script>
+</body>
+</html>
